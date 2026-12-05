@@ -60,14 +60,24 @@ assert.throws(() => Config({ lowBalanceThreshold: -1 }), /lowBalanceThreshold/, 
 // Non-number threshold is rejected (the form sends numbers only).
 assert.throws(() => Config({ lowBalanceThreshold: "10" }), /lowBalanceThreshold/, "string threshold must throw");
 
-// Unknown keys (the documented `pricing` override AND the legacy `displayMode`
-// field from ≤0.1.4, whose standalone-bar mode no longer exists) are preserved,
-// not stripped: the override table stays usable without being frozen into the
-// schema, and a stale displayMode does not break a write.
+// `pricing` is DECLARED and volatile now (0.4.0): the settings service projects
+// every write through the volatile form before it replaces the profile row, so
+// an undeclared key would be dropped from the row on the next save. It arrives
+// as a live cell like every other volatile field. The legacy `displayMode` field
+// from ≤0.1.4 stays unknown on purpose: it is dead config and expansion keeps
+// it, so a stale key never breaks a write.
 const resolved = Config({ pricing: { "deepseek-v4-flash": { input: 1, output: 2 } }, displayMode: "stats" });
-assert.deepEqual(resolved.pricing, { "deepseek-v4-flash": { input: 1, output: 2 } }, "unknown keys must be preserved");
+assert.deepEqual(resolved.pricing.get(), { "deepseek-v4-flash": { input: 1, output: 2 } }, "the declared pricing cell must carry the override table");
 assert.equal(resolved.displayMode, "stats", "legacy displayMode key must be preserved (ignored)");
 assert.equal(periodsOf(resolvePricing(resolved)["deepseek-v4-flash"], LEGACY_PRICING["deepseek-v4-flash"]).offpeak.input, 1, "the preserved pricing table must still override");
+
+// The source list defaults to DeepSeek plus OpenCode GO, in that order, and a
+// quota source starts on the percentage display.
+assert.deepEqual(resolved.balanceSources.get().map((source) => source.provider), ["deepseek", "opencode-go"], "the default source list is ordered");
+assert.equal(resolved.goDisplay.get(), "percent", "quota sources default to the percentage figure");
+// A hand-written partial entry is accepted: normalization fills the rest.
+const withSources = Config({ balanceSources: [{ provider: "opencode-go", enabled: false }] });
+assert.deepEqual(withSources.balanceSources.get().map((source) => [source.provider, source.enabled]), [["opencode-go", false]], "a partial source entry resolves");
 
 // ---- legacy settings document rescue -------------------------------------
 // DSH 0.2.0 imported the removed `settings.yaml` sections keyed by entry id,
@@ -141,7 +151,9 @@ try {
 // ---- the plugin body against a fake host --------------------------------
 // DSH 0.2.0 dropped `settings.register(ns, schema)` (the Config export is the
 // form now) and dropped `settings.get(ns)` (entries ARE the namespaces), so the
-// body must register its two routes and nothing else on the settings service.
+// body must register nothing beyond its exact routes. 0.4.0 added the
+// multi-source route; the DeepSeek-only `/balance` endpoint stays as an alias
+// for the 0.3.x browser half.
 const routes = [];
 const settingsCalls = [];
 const fakeCtx = {
@@ -154,8 +166,9 @@ const fakeCtx = {
 apply(fakeCtx, {});
 assert.deepEqual(routes.map((route) => [route.kind, route.path]), [
 	["exact", "/api/session-cost/summary"],
+	["exact", "/api/session-cost/sources"],
 	["exact", "/api/session-cost/balance"]
-], "the body must register exactly the two exact routes");
+], "the body must register exactly the three exact routes");
 assert.equal(typeof routes[0].handler, "function", "each route must own a handler");
 assert.deepEqual(settingsCalls, [], "a host without a legacy document must not touch the settings service");
 
@@ -181,8 +194,9 @@ Object.defineProperty(stockCtx, "root", {
 apply(stockCtx, {});
 assert.deepEqual(stockRoutes.map((route) => [route.kind, route.path]), [
 	["exact", "/api/session-cost/summary"],
+	["exact", "/api/session-cost/sources"],
 	["exact", "/api/session-cost/balance"]
-], "a context without an injected `root` must still register both routes");
+], "a context without an injected `root` must still register every route");
 
 // ---- the resolver path over a fake sessions service ---------------------
 // `foldSessionCost` is the only reader of the session log; 0.2.0 kept both
