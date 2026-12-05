@@ -992,10 +992,18 @@ exportsObj.apply({
 assert.deepEqual(requestedForms, ["session-cost"], "the config form must be keyed by the profile entry id");
 assert.deepEqual(exportsObj.inject, ["slots", "locale", "configForms"], "the client must inject the 0.2.0 services");
 assert.deepEqual(registered.filter((entry) => typeof entry === "object").map((entry) => [entry.name, entry.id, entry.key]), [
-	["conversation.composer.dock", "session-cost", void 0]
-], "the composer dock must be the only slot the plugin registers");
+	["conversation.composer.dock", "session-cost", void 0],
+	["settings.section", "session-cost", void 0]
+], "the plugin registers the composer dock and one Settings section, and nothing else");
 assert.equal(exportsObj.SessionCostSettingsCard, void 0, "the settings card must not come back");
 assert.equal(exportsObj.chevronDownIcon, void 0, "the settings-card chevron goes with it");
+// The section must be a nav row that follows the locale: `label` is a thunk,
+// and `locale` puts the `t` seat on the component props.
+const section = registered.find((entry) => typeof entry === "object" && entry.name === "settings.section");
+assert.equal(typeof section.label, "function", "the Settings nav label must be a thunk");
+assert.equal(section.locale, "sessionCost", "the Settings section binds our dictionary namespace");
+assert.equal(typeof exportsObj.SessionCostSettings, "function", "the section component is exported for tests");
+assert.equal(typeof exportsObj.openSettingsSection, "function", "the best-effort settings shortcut is exported");
 
 // ---- the built-in bar's own layout is never rewritten -----------------
 // Up to 0.2.2 the merge widened + unclipped the stats row with inline styles,
@@ -1084,6 +1092,83 @@ const noneLive = startStatsRowObserver(noneAnchor, () => buildMergeNode(zhDict, 
 assert.equal(noneAnchor.getAttribute("data-solo"), "true", "no built-in reading at all must fall back to the anchor");
 assert.ok(noneAnchor.querySelector("[data-session-cost-merge]") !== null, "the fallback reading lives in the anchor");
 noneLive.dispose();
+
+// ---- quota sources: meter, panel block, settings shortcut --------------
+// The ring must match the shipped ContextMeter geometry exactly: a 14px
+// viewBox with r=5.5 (C = 2πr), dasharray [C·pct/100, C], rotated -90°.
+const goItem = {
+	ok: true, id: "opencode-go", provider: "opencode-go", label: "OpenCode GO",
+	kind: "quota", currency: "USD",
+	windows: {
+		rolling: { status: "ok", percent: 69, resetsAt: new Date(2026, 8, 23, 12, 34).toISOString(), usedUsd: 8.28, remainingUsd: 3.72, limitUsd: 12 },
+		weekly: { status: "ok", percent: 20, usedUsd: 6, remainingUsd: 24, limitUsd: 30 },
+		monthly: { status: "rate-limited", percent: 61, usedUsd: 36.6, remainingUsd: 23.4, limitUsd: 60 }
+	}
+};
+const dsItem = {
+	ok: true, id: "deepseek", provider: "deepseek", label: "DeepSeek",
+	kind: "balance", currency: "CNY",
+	balance: { isAvailable: true, currency: "CNY", total: 7.09, toppedUp: 7.09, granted: 0 }
+};
+const withQuota = buildMergeNode(zhDict, mergeData({ sources: [dsItem, goItem], goDisplay: "percent" }));
+assert.ok(withQuota !== null, "a quota source keeps the node alive");
+const meter = withQuota.querySelector("[data-meter]");
+assert.ok(meter !== null, "the pill carries a quota meter");
+const arc = (meter.querySelector("[data-meter-fill]").getAttribute("stroke-dasharray") ?? "").split(" ").map(Number);
+const CIRC = 2 * Math.PI * 5.5;
+assert.ok(Math.abs(arc[0] - CIRC * 0.69) < 1e-6, "the arc length is C·pct/100");
+assert.ok(Math.abs(arc[1] - CIRC) < 1e-6, "the dash gap is one full circumference");
+assert.equal(meter.querySelector("[data-slot=meter-text]").textContent, "69%", "the percentage is the default figure");
+// The panel is portaled to document.body, so it is looked up there — the merge
+// node only carries the trigger and (on dispose) the panel handle.
+const lastPanel = () => body.querySelectorAll("[data-slot=panel]").at(-1) ?? null;
+const quotaBlock = lastPanel()?.querySelector("[data-slot=panel-sources]") ?? null;
+assert.ok(quotaBlock !== null, "the panel carries the per-source block");
+assert.ok(quotaBlock.querySelector("[data-slot=quota-rolling]") !== null, "the rolling window renders");
+assert.ok(quotaBlock.querySelector("[data-slot=quota-weekly]") !== null, "the weekly window renders");
+assert.ok(quotaBlock.querySelector("[data-slot=quota-monthly]") !== null, "the monthly window renders");
+const costNode = buildMergeNode(zhDict, mergeData({ sources: [goItem], goDisplay: "cost" }));
+assert.equal(costNode.querySelector("[data-slot=meter-text]").textContent, "$8.28", "the amount figure derives from the worst window");
+const costPanel = lastPanel();
+assert.ok(costPanel?.querySelector("[data-slot=panel-sources]") !== null, "the cost display keeps the source block");
+assert.notEqual(withQuota.getAttribute("data-shape"), costNode.getAttribute("data-shape"), "the display mode is part of the rebuild shape");
+// The Settings shortcut hands control back to the component.
+let settingsClicks = 0;
+const shortcutNode = buildMergeNode(zhDict, mergeData({ sources: [goItem], goDisplay: "percent", onOpenSettings: () => { settingsClicks += 1; } }));
+lastPanel().querySelector("[data-slot=panel-settings]").dispatchEvent(new EventStub("click"));
+assert.equal(settingsClicks, 1, "the panel's Settings button invokes the callback");
+// A failing source keeps the node and renders its own error row.
+const failedNode = buildMergeNode(zhDict, mergeData({
+	sources: [{ ok: false, id: "opencode-go", provider: "opencode-go", label: "OpenCode GO", error: "no-credential", message: "OPENCODE_API_KEY" }]
+}));
+assert.ok(failedNode !== null, "a failed quota source still renders");
+assert.ok(lastPanel().querySelector("[data-slot=quota-error]") !== null, "the failure gets its own row");
+// The per-source block lives outside the readings grid, so the grid patch loop
+// never has to grow/shrink for it.
+assert.equal(lastPanel().querySelector("[data-slot=panel-list]").querySelectorAll("[data-slot=quota-rolling]").length, 0, "quota rows stay out of the readings grid");
+
+// The config store surfaces the ordered list and the display mode, and writes
+// them through the form (the same path the threshold uses).
+const sourceWrites = [];
+const sourceScope = {
+	getSnapshot: () => ({
+		status: "ready",
+		value: {
+			lowBalanceThreshold: 5,
+			balanceSources: [{ provider: "opencode-go", enabled: false }, { provider: "deepseek", label: "主号" }],
+			goDisplay: "cost"
+		}
+	}),
+	subscribe: () => () => {},
+	set: async (field, value) => { sourceWrites.push([field, value]); }
+};
+const sourceStore = createConfigStore(sourceScope);
+const sourceSnap = sourceStore.getSnapshot();
+assert.deepEqual(sourceSnap.balanceSources.map((source) => [source.provider, source.enabled]), [["opencode-go", false], ["deepseek", true]], "the source list keeps order and enabled flags");
+assert.deepEqual(sourceSnap.balanceSources[0].windowLimits, { rolling: 12, weekly: 30, monthly: 60 }, "display caps are filled");
+assert.equal(sourceSnap.goDisplay, "cost", "the display mode is read");
+await sourceStore.set({ goDisplay: "weird", balanceSources: [{ provider: "deepseek" }] });
+assert.deepEqual(sourceWrites, [["balanceSources", [{ id: "deepseek", provider: "deepseek", enabled: true, label: "", apiKeyEnv: "", baseURL: "", windowLimits: { rolling: 12, weekly: 30, monthly: 60 } }]], ["goDisplay", "percent"]], "writes normalize the list and clamp the mode");
 
 // ---- fmtCny -----------------------------------------------------------
 assert.equal(fmtCny("7.09", 2), "7.09", "numeric string should format");

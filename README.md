@@ -74,11 +74,22 @@ dsh plugin --profile web add link:path/to/dsh-session-cost
 dsh plugin --profile web remove @kidli1412/dsh-session-cost
 ```
 
+## API 余额与费用（多来源）
+
+除 DeepSeek 余额外，插件可以同时看 **OpenCode GO** 的套餐额度，并在设置里自行组合、排序要显示的来源。
+
+- **来源**：内置 `deepseek`（CNY 余额，`GET {baseURL}/user/balance`）与 `opencode-go`（订阅额度，`GET https://opencode.ai/zen/go/v1/usage`）。额度接口用 Bearer 认证，key 取自 `llm-pi-ai` 里 `opencode-go` 那条路由的同一个凭据引用（无需重复配置）；响应是 `usage.{rolling,weekly,monthly}.{status,percent,resetsAt}`，**只给百分比**，美元上限在服务端，插件用可配置的展示上限（默认 $12 / $30 / $60）把百分比折算成金额。
+- **接口**：`GET /api/session-cost/sources` 按配置顺序返回所有启用来源，单个来源失败只影响自己（`{ok:false,error,message}`）；`?refresh=1` 让所有来源绕过 2 分钟缓存。`GET /api/session-cost/balance` 保留为 DeepSeek 单源兼容别名。
+- **显示**：默认**百分比 + 圆环**——与自带「上下文已用」同一套画法（14px viewBox、`r=5.5`、`stroke-width:2`、`stroke-dasharray = [C·pct/100, C]`、`rotate(-90 7 7)`），所以两个百分比在同一行里读起来是一家的；设置里可切换成**金额**（`$已用 / $上限`）。多个额度窗口时 pill 取最紧的那个，明细面板列出全部三个窗口与重置时间。
+- **设置**：`设置 → 会话费用` 是独立设置页（`settings.section`）：勾选启用、↑↓ 排序、移除、添加；每个来源可覆盖显示名 / 凭据引用 / 接口地址，GO 来源另有三个窗口上限。面板里也有一个「设置」按钮——宿主要没有公开的"打开设置页"入口，就退回面板内的同款浮层（DSH 目前只把 `openSettings(sectionId)` 交给 `settings.notice`/`settings.launcher` 这两个已被占用的单槽，插件改用 shell store 的 best-effort，失败即兜底）。
+- **配置键**（都在插件 profile 条目的 `config` 下，全部 `.volatile()`，保存即生效）：`balanceSources`（有序数组）、`goDisplay`（`percent` | `cost`）、`pricing`（单价覆盖，见定价表一节）。
+  > **为什么必须声明**：DSH 写设置时会先把配置投影到 `Config` 的 volatile 字段、再整段替换 profile 行，**未声明的键会在下一次保存时被丢掉**。0.4.0 起 `pricing` 也声明为 volatile 的任意 JSON 字段——此前它没被声明，改一次阈值就会把用户写的价目表抹掉。
+
 ## 兼容性 / Compatibility
 
 - **DSH 版本线**：官方 npm 的 `latest` 已移到 **`0.2.2-rc.1`**、`next` 是 `0.2.2-rc.4`（`alpha` 是 `0.2.2-alpha.3`），`0.2.0` / `0.2.1` / `0.2.2` 三条线都支持；manifest 通过 `dsh.compatibility.dshReleases` 把 `0.2.0-rc.2`、`0.2.1-rc.2`、`0.2.1-rc.5`、`0.2.2-rc.4` 声明为 `compatible`（DSH STORE 取 `latest` 及其前两个发行版做窗口，`0.2.2-rc.4` 是当前窗口内的那条精确记录；仅范围声明不会恢复上架）。插件使用的客户端注入（`dsh-api-remotes` / `dsh-client-connection` / `dsh-client-locale` / `dsh-client-ui-conversation` / `dsh-client-ui-settings`）、客户端服务（`slots` / `locale` / `configForms`）与 Host 服务（`webServer` 精确路由、`settings.describe` / `settings.update`、`credentials.resolve`、`session.seq` + `session.eventAt`）在 0.2.0 / 0.2.1 两条线上已在**真实安装**中逐项核对，`0.2.1-rc.5` 上另做过端到端实测（插件路由返回自己的 JSON、`GET /api/session-cost/balance` 返回 200 与真实余额、外站 `Host` 被 403 拒绝、未匹配的 `/api/...` 仍 401）；`0.2.2` 已在本机安装为 **`0.2.2-rc.4`**：用它**安装树内**的 `dsh-app-boot` 跑闸门、并在同一棵安装树里核对契约，全部通过（见 0.3.5）；重启后**端到端实测也通过**——`GET /api/session-cost/summary` 折叠了 2198 条事件并给出逐模型读数、`GET /api/session-cost/balance` 返回 200 与真实余额、外站 `Host` 被 403 拒绝、未匹配的 `/api/...` 仍 401。
 - **Node**：`^22.19.0 || >=24.0.0`（与 DSH 一致）。
-- **宿主要求（dsh-market 显示）**：`engines.dsh: ^0.2.0-rc.2 || ^0.2.1-rc.2 || ^0.2.2-rc.1`，并将运行时依赖的 lockstep 宿主包声明为 `peerDependencies`（`dsh-host-webserver` / `dsh-session` / `dsh-credentials` / `dsh-settings` 与客户端模块 `dsh-api-remotes` / `dsh-client-connection` / `dsh-client-locale` / `dsh-client-ui-conversation` / `dsh-client-ui-settings`，均为 `^0.2.0-rc.2 || ^0.2.1-rc.2 || ^0.2.2-rc.1`）；插件市场会据此显示"宿主要求"并判断与当前 DSH 是否匹配（市场读的就是 `engines.dsh` 与 `peerDependencies` 里 `@deepseek-ai/dsh*` 这两处，官方市场索引则把 `engines.dsh` 交给同一个 `evaluatePluginCompatibility`）。这些包由 DSH 运行时提供、本插件**从不 import**，所以同时标为 `peerDependenciesMeta.optional`——npm/pnpm 不再把它们装进依赖树（0.2.0 起它们彼此还有 peer 关系，沿用旧的自动安装会直接解析冲突），而"宿主要求"的语义不受影响。
+- **宿主要求（dsh-market 显示）**：`engines.dsh: ^0.2.0-rc.2 || ^0.2.1-rc.2 || ^0.2.2-rc.1 || ^0.2.3-alpha.1`，并将运行时依赖的 lockstep 宿主包声明为 `peerDependencies`（`dsh-host-webserver` / `dsh-session` / `dsh-credentials` / `dsh-settings` 与客户端模块 `dsh-api-remotes` / `dsh-client-connection` / `dsh-client-locale` / `dsh-client-ui-conversation` / `dsh-client-ui-settings`，均为 `^0.2.0-rc.2 || ^0.2.1-rc.2 || ^0.2.2-rc.1 || ^0.2.3-alpha.1`）；插件市场会据此显示"宿主要求"并判断与当前 DSH 是否匹配（市场读的就是 `engines.dsh` 与 `peerDependencies` 里 `@deepseek-ai/dsh*` 这两处，官方市场索引则把 `engines.dsh` 交给同一个 `evaluatePluginCompatibility`）。这些包由 DSH 运行时提供、本插件**从不 import**，所以同时标为 `peerDependenciesMeta.optional`——npm/pnpm 不再把它们装进依赖树（0.2.0 起它们彼此还有 peer 关系，沿用旧的自动安装会直接解析冲突），而"宿主要求"的语义不受影响。
   > **为什么是"并集"而不是单个 caret**：`^0.2.0-rc.2` 在**带 `includePrerelease` 的判定**（DSH 挂载闸门与 dsh-market 都用它）下已经覆盖 `0.2.1-rc.2`、`0.2.2-rc.4`，但在**普通 semver** 下一条都不覆盖——semver 规定"带先行版本号的版本，只有当比较器集合里有**同一个 `[major,minor,patch]` 元组**且自身带先行版本号的比较器时才可能满足"，而 `^0.2.0-rc.2` 只点名了 `0.2.0`。npm/pnpm 的 peer 解析、以及任何不显式打开 `includePrerelease` 的工具，都会据此认为插件不支持当前宿主，所以每条**先行版本线都得显式点名**：`0.2.1-rc.x` 靠 `^0.2.1-rc.2`、`0.2.2-rc.x` 靠 `^0.2.2-rc.1`（实测：`0.2.2-rc.4` 对旧的两段并集 `plain=false`，加上第三段后 `plain=true`）。每条新线的第一个 rc 出来时补一段即可，稳定版跟着同一段被覆盖。
 - **0.3.6（修复：`apply()` 读 `ctx.root` 会抛，导致两条路由都没注册）**：`apply()` 末尾为了等 Loader settle 读了 `ctx.root?.loader`，而 `root` **不是** cordis 的保留属性（`RESERVED_WORDS` 只有 `prototype` / `then`），读它会走上下文代理的 `internal/get` 路径——在拿不到该服务的上下文里抛 `cannot get property "root" without inject`。**可选链吞不掉 getter 抛出的异常**，异常从 `apply()` 逃出去，连带把前面两条 `webServer.register` 的 effect 一起回滚：插件挂载成 `fiberPhase: failed`，`/api/session-cost/summary` 与 `/api/session-cost/balance` 全程 404，而日志里没有一句把这件事和"少一个 inject"联系起来。
   1. 改成 `ctx.get("loader")`：`Context.get()` 在服务不存在时直接返回 `undefined`，不抛；loader 只决定"要不要等 settle"，`inject` 不需要动（`typeof loader?.await === "function"` 的兜底本来就在）。
@@ -120,7 +131,7 @@ dsh plugin --profile web remove @kidli1412/dsh-session-cost
 - **0.2.7（阈值行落到「更新于 / ⟳」下面一行）**：0.2.6 把它放在读数网格（`dt/dd`）的最后一行，读数和设置混在一起；现在它是面板里独立的一行、紧跟在更新时间与 ⟳ 刷新下面，左边标签、右边输入框（与读数同一右边界）。读数网格因此恢复为**纯数字**（模型行 + 余额构成），设置项与面板的控制按钮聚在一起。位置之外的行为不变（提交/回车、拒绝空值与负数、刷新不覆盖半途输入、写回同一个 namespace）。
 - **0.2.6（低余额阈值搬进面板）**：阈值原本是「设置 → 插件 → 插件配置 → 会话费用显示」里的一张卡片，而它唯一的作用就是给**本面板与 pill 的余额读数**上色——要改颜色得先离开看颜色的地方。0.2.6 把编辑器搬进明细面板，并**取消 `settings.plugin.item` 注册**（客户端从此只注册 composer dock 一个槽位）。持久化路径没变：仍是 `session-cost` settings namespace → `~/.dsh/settings.yaml`，旧值原样沿用，0.1.1 及更早的 localStorage 迁移逻辑仍在。空串或负数不提交并把输入框恢复成已存值。
 - **0.1.8（DSH 0.1.2 适配）**：rc.1 起 live session 不再携带 `.events` 数组——事件总数读 `session.seq`、逐条读 `session.eventAt(seq)`（与官方 `dsh-token-meter` 相同的读法），费用折叠已适配；客户端注入模块列表同步为新架构模块（见上）。
-- **降级说明**：`dshReleases` 列的是 `0.2.0-rc.2`、`0.2.1-rc.2`、`0.2.1-rc.5` 与 `0.2.2-rc.4`（当前 `next` 也是它），`engines.dsh` 是 `^0.2.0-rc.2 || ^0.2.1-rc.2 || ^0.2.2-rc.1`（范围覆盖整条 0.2.1 与 0.2.2 线，含各 rc）。需要 **DSH 0.1.5 线**的用户请使用 **0.2.7**；需要 **0.1.2 线**的请使用 **0.1.9**（更早的 0.1.x 见各自版本的 README）。
+- **降级说明**：`dshReleases` 列的是 `0.2.0-rc.2`、`0.2.1-rc.2`、`0.2.1-rc.5` 与 `0.2.2-rc.4`（当前 `next` 也是它），`engines.dsh` 是 `^0.2.0-rc.2 || ^0.2.1-rc.2 || ^0.2.2-rc.1 || ^0.2.3-alpha.1`（范围覆盖整条 0.2.1 与 0.2.2 线，含各 rc）。需要 **DSH 0.1.5 线**的用户请使用 **0.2.7**；需要 **0.1.2 线**的请使用 **0.1.9**（更早的 0.1.x 见各自版本的 README）。
 
 ## 架构
 
