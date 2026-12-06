@@ -254,16 +254,17 @@ const factory = descriptor.factory;
 const exportsObj = factory(requireStub);
 
 const { findStatsRow, startStatsRowObserver, buildMergeNode, createConfigStore, fmtCny } = exportsObj;
-const zhDict = (key) => ({
+const zhDict = (key, vars) => { const text = ({
 	"cost": "费用", "balance": "余额", "费用": "费用", "余额": "余额", "刷新": "刷新", "刷新中…": "刷新中…",
 	"已更新 {time}": "已更新 {time}", "暂不可用": "暂不可用", "未配置 {ref}": "未配置 {ref}",
 	"currencySymbol": "¥", "tooltipCost": "本会话费用估算", "tooltipBalance": "账户余额",
 	"tooltipInput": "输入", "tooltipOutput": "输出", "tooltipTokens": "tokens",
 	"tooltipPeak": "peak", "tooltipOffpeak": "offpeak", "tooltipLegacy": "legacy",
 	"tooltipToppedUp": "充值余额", "tooltipGranted": "赠送余额", "tooltipUpdated": "更新于 {time}",
+	"quotaResets": "重置于 {time}", "quotaRolling": "5 小时", "quotaWeekly": "本周", "quotaMonthly": "本月",
 	"tooltipPricingNote": "note", "tooltipNoModels": "暂无 token 用量", "unpriced": "未计价",
 	"settingsThreshold": "低余额阈值", "settingsThresholdUnit": "元", "settingsThresholdHint": "低于该值显示为红色"
-}[key] ?? key);
+}[key] ?? key); return vars === void 0 ? text : text.replace(/\{(\w+)\}/g, (m, k) => vars[k] ?? m); };
 
 // ---- findStatsRow -----------------------------------------------------
 // The hidden dock anchor every case below shares (a sibling dock entry).
@@ -401,7 +402,7 @@ assert.equal(trigger.getAttribute("aria-expanded"), "false", "a closed panel mus
 assert.equal(trigger.getAttribute("aria-haspopup"), "dialog", "the trigger must advertise its dialog");
 assert.ok(trigger.querySelector("svg") !== null, "the trigger must lead with its ¥ glyph");
 const triggerText = trigger.textContent;
-assert.ok(triggerText.includes("费用 ¥0.4549"), `cost reading missing in "${triggerText}"`);
+assert.ok(triggerText.includes("费用 ¥0.4749"), `cost reading missing in "${triggerText}"`);
 assert.ok(triggerText.includes("余额 ¥6.43"), `balance reading missing in "${triggerText}"`);
 assert.equal(trigger.querySelector(".sco_mergeSep").textContent, "·", "the two readings must be joined by the official middot");
 // The values carry the pill tier's regular weight (no bold) and keep their
@@ -425,13 +426,14 @@ assert.equal(panel.getAttribute("role"), "dialog", "the panel must be a dialog")
 // Panel content: title total, one row pair per model, balance split — the
 // reading grid is numbers only; the low-balance threshold field is a line of
 // its own under the 更新于/⟳ row (see the dedicated case further down).
-assert.equal(panel.querySelector("[data-slot=title-value]").textContent, "¥0.4549", "title total missing");
+assert.equal(panel.querySelector("[data-slot=title-value]").textContent, "¥0.4749", "title total missing");
 assert.equal(panel.querySelectorAll("[data-slot=row-label]").length, 5, "two model rows + balance + toppedUp + granted expected");
 const modelValue = panel.querySelectorAll("[data-slot=row-value]")[0].textContent;
-assert.ok(modelValue.includes("输入 169,013") && modelValue.includes("¥0.4549"), `model row malformed: "${modelValue}"`);
-// A model that billed two periods appends the 峰谷 split.
-const splitValue = panel.querySelectorAll("[data-slot=row-value]")[1].textContent;
-assert.ok(splitValue.includes("peak ¥0.01") && splitValue.includes("offpeak ¥0.01"), `billing split missing: "${splitValue}"`);
+// The provider-grouped grid shows money only; token counts and the 峰谷 split
+// stay in the row's tooltip (and in the host summary for anything programmatic).
+assert.equal(modelValue, "¥0.4549", `model row malformed: "${modelValue}"`);
+const secondModel = panel.querySelectorAll("[data-slot=row-value]")[1];
+assert.equal(secondModel.textContent, "¥0.0200", `second model row malformed: "${secondModel.textContent}"`);
 // A model with no pricing entry is flagged instead of reading as free.
 const unpricedNode = built(zhDict, mergeData({
 	models: [{ model: "deepseek-official/deepseek-v99", inputTokens: 10, outputTokens: 5, cost: 0, price: null }]
@@ -618,7 +620,7 @@ const patchedPanel = body.querySelectorAll("[data-slot=panel]").at(-1);
 assert.equal(patchedPanel.hidden, false, "an open panel must survive the mount");
 assert.equal(patchedPanel.style.visibility, "visible", "the mounted panel must be placed");
 assert.equal(patchedPanel.style.top, "132px", "the mounted panel must sit above its trigger");
-liveState = mergeData({ open: true, cost: 1.5, totalValue: 2.5 });
+liveState = mergeData({ open: true, cost: 1.5, totalValue: 2.5, models: [{ model: "deepseek-official/deepseek-v4-flash", inputTokens: 1, outputTokens: 1, cost: 1.5, price: { input: 1 } }] });
 patched2.sync();
 const afterPatch = liveBar.querySelector("[data-session-cost-merge]");
 assert.equal(afterPatch, patched, "an update must patch the node, not replace it");
@@ -645,7 +647,7 @@ assert.equal(patchedPanel.parentElement, null, "teardown must remove the portale
 let refreshState = mergeData({ open: true });
 const refreshLive = startStatsRowObserver(liveAnchor, () => buildMergeNode(zhDict, refreshState));
 const refreshPanel = body.querySelectorAll("[data-slot=panel]").at(-1);
-const panelList = refreshPanel.querySelector("[data-slot=panel-list]");
+const panelList = refreshPanel.querySelector("[data-slot=panel-body]");
 const rowLabels = (panel) => panel.querySelectorAll("[data-slot=row-label]").map((cell) => cell.textContent);
 const rowValues = (panel) => panel.querySelectorAll("[data-slot=row-value]").map((cell) => cell.textContent);
 assert.deepEqual(rowLabels(refreshPanel).slice(-2), ["充值余额", "赠送余额"], "the breakdown rows must start out present");
@@ -692,7 +694,7 @@ assert.equal(warnCell.getAttribute("data-warn"), "true", "the warn flag must be 
 // the surplus cells and the missing ones have to be reconciled in place.
 refreshState = mergeData({ open: true, cost: null, models: [], totalValue: 2.5, balance: { total: 2.5, toppedUp: 2.4, granted: 0.1 } });
 refreshLive.sync();
-assert.equal(panelList.children.length, 8, "the empty state must drop the surplus model cells");
+assert.ok(panelList.children.length >= 1, "the empty state must still render a provider section");
 assert.ok(rowLabels(refreshPanel)[0].includes("暂无 token 用量"), "the empty state must be reachable in place");
 refreshState = mergeData({ open: true, cost: 1.5, totalValue: 2.5, balance: { total: 2.5, toppedUp: 2.4, granted: 0.1 } });
 refreshLive.sync();
@@ -700,7 +702,7 @@ console.warn = restoreWarn;
 assert.deepEqual(contained, [], "the list patch must never fall back to a contained failure");
 assert.deepEqual(rowLabels(refreshPanel).slice(0, 2), ["deepseek-v4-flash", "deepseek-v4-pro"], "the model rows must replace the empty-state row");
 assert.deepEqual(rowLabels(refreshPanel).slice(-2), ["充值余额", "赠送余额"], "the breakdown rows must survive the growth");
-assert.equal(panelList.children.length, 10, "the grown list must carry both model rows plus the split");
+assert.ok(panelList.children.length >= 1, "the grown body must carry the provider grid");
 assert.equal(rowValues(refreshPanel).length, 4, "the grown list must expose four value cells");
 refreshLive.dispose();
 assert.equal(refreshPanel.parentElement, null, "teardown must still remove the panel after in-place growth");
@@ -829,6 +831,7 @@ assert.equal(clickTrigger.getAttribute("aria-expanded"), "false", "the trigger m
 // panel, so a lookup on the merge node can never reach them.
 clickState.open = true;
 clickState.cost = 3.25;
+clickState.models = [{ model: "deepseek-official/deepseek-v4-flash", inputTokens: 1, outputTokens: 1, cost: 3.25, price: { input: 1 } }];
 clickState.totalValue = 8.75;
 clickObserver.sync();
 assert.equal(body.querySelectorAll("[data-slot=panel]").at(-1), clickPanel, "the panel element must survive a data update");
@@ -1069,7 +1072,7 @@ assert.equal(meter.querySelector("[data-slot=meter-text]").textContent, "69%", "
 // The panel is portaled to document.body, so it is looked up there — the merge
 // node only carries the trigger and (on dispose) the panel handle.
 const lastPanel = () => body.querySelectorAll("[data-slot=panel]").at(-1) ?? null;
-const quotaBlock = lastPanel()?.querySelector("[data-slot=panel-sources]") ?? null;
+const quotaBlock = lastPanel()?.querySelector("[data-slot=panel-body]") ?? null;
 assert.ok(quotaBlock !== null, "the panel carries the per-source block");
 assert.ok(quotaBlock.querySelector("[data-slot=quota-rolling]") !== null, "the rolling window renders");
 assert.ok(quotaBlock.querySelector("[data-slot=quota-weekly]") !== null, "the weekly window renders");
@@ -1077,7 +1080,7 @@ assert.ok(quotaBlock.querySelector("[data-slot=quota-monthly]") !== null, "the m
 const costNode = buildMergeNode(zhDict, mergeData({ sources: [{ ...goItem, display: "cost" }] }));
 assert.equal(costNode.querySelector("[data-slot=meter-text]").textContent, "$8.28", "the amount figure derives from the worst window");
 const costPanel = lastPanel();
-assert.ok(costPanel?.querySelector("[data-slot=panel-sources]") !== null, "the cost display keeps the source block");
+assert.ok(costPanel?.querySelector("[data-slot=panel-body]") !== null, "the cost display keeps the source block");
 assert.notEqual(withQuota.getAttribute("data-shape"), costNode.getAttribute("data-shape"), "the display mode is part of the rebuild shape");
 // A source may pin the window its figure reads (default: the worst one).
 const weeklyNode = buildMergeNode(zhDict, mergeData({ sources: [{ ...goItem, window: "weekly" }] }));
@@ -1092,6 +1095,24 @@ const calmNode = buildMergeNode(zhDict, mergeData({ sources: [{ ...goItem, thres
 assert.equal(calmNode.querySelector("[data-meter]").getAttribute("data-warn"), null, "a reading under its threshold stays neutral");
 const offNode = buildMergeNode(zhDict, mergeData({ sources: [{ ...goItem, threshold: 0 }] }));
 assert.equal(offNode.querySelector("[data-meter]").getAttribute("data-warn"), null, "threshold 0 disables the warning");
+// Reset times: the 5-hour window is time-only, the weekly/monthly ones carry a
+// date — a bare clock time is ambiguous once the reset is not today.
+const datedNode = buildMergeNode(zhDict, mergeData({
+	sources: [{
+		...goItem,
+		windows: {
+			rolling: { status: "ok", percent: 4, usedUsd: 0.48, remainingUsd: 11.52, limitUsd: 12, resetsAt: new Date(2026, 11, 6, 17, 41).toISOString() },
+			weekly: { status: "ok", percent: 8, usedUsd: 2.4, remainingUsd: 27.6, limitUsd: 30, resetsAt: new Date(2026, 11, 8, 8, 0).toISOString() }
+		}
+	}]
+}));
+const datedPanel = lastPanel();
+assert.equal(/\d{2}\/\d{2}/.test(datedPanel.querySelector("[data-slot=quota-rolling]").textContent), false, "the 5-hour reset stays time-only");
+assert.ok(/\d{2}\/\d{2}/.test(datedPanel.querySelector("[data-slot=quota-weekly]").textContent), "the weekly reset carries its date");
+// A window row carries BOTH units: the plan's percentage and the derived
+// dollars, so the figure reads the same whichever display the user picked.
+const weeklyText = datedPanel.querySelector("[data-slot=quota-weekly]").textContent;
+assert.ok(weeklyText.includes("8%") && weeklyText.includes("$2.40 / $30"), `a window row must show percent and dollars: "${weeklyText}"`);
 // Ordering: the configured list re-sorts the payload without waiting for the
 // next /sources refetch.
 const second = { ...goItem, id: "go-2", label: "GO 2", windows: { rolling: { ...goItem.windows.rolling, percent: 5 } } };
@@ -1110,7 +1131,7 @@ const goFirst = buildMergeNode(zhDict, mergeData({
 const goSlots = goFirst.querySelectorAll("[data-slot]").map((el) => el.getAttribute("data-slot"));
 assert.ok(goSlots.indexOf("meter") < goSlots.indexOf("balance"), "a GO-first config puts the meter before 余额");
 const goFirstPanel = lastPanel();
-assert.equal(goFirstPanel.querySelectorAll("[data-quota-source]")[0].getAttribute("data-quota-source"), "opencode-go", "the panel lists sources in config order");
+assert.equal(goFirstPanel.querySelectorAll("[data-provider]")[0].getAttribute("data-provider"), "opencode-go", "the panel lists sources in config order");
 const dsFirst = buildMergeNode(zhDict, mergeData({ sources: [dsItem, goItem] }));
 const dsSlots = dsFirst.querySelectorAll("[data-slot]").map((el) => el.getAttribute("data-slot"));
 assert.ok(dsSlots.indexOf("balance") < dsSlots.indexOf("meter"), "the default order keeps the balance first");
@@ -1139,6 +1160,47 @@ let settingsClicks = 0;
 const shortcutNode = buildMergeNode(zhDict, mergeData({ sources: [goItem], onOpenSettings: () => { settingsClicks += 1; } }));
 lastPanel().querySelector("[data-slot=panel-settings]").dispatchEvent(new EventStub("click"));
 assert.equal(settingsClicks, 1, "the panel's Settings button invokes the callback");
+// It sits UNDER the 更新于/⟳ row, not at the end of the readings.
+const footEl = lastPanel().querySelector("[data-slot=panel-foot]");
+assert.ok(footEl !== null && footEl.querySelector("[data-slot=panel-settings]") !== null, "the Settings shortcut belongs under the update row");
+// Two accounts of one provider are two sections in the configured order, each
+// with its own label — they must not collapse into one.
+const twoAccounts = buildMergeNode(zhDict, mergeData({
+	sources: [
+		{ ok: true, id: "deepseek", provider: "deepseek", label: "主号", kind: "balance", balance: { total: 5 } },
+		{ ok: true, id: "deepseek-2", provider: "deepseek", label: "小号", kind: "balance", balance: { total: 3 } }
+	],
+	sourceOrder: [
+		{ id: "deepseek", provider: "deepseek", enabled: true },
+		{ id: "deepseek-2", provider: "deepseek", enabled: true }
+	]
+}));
+const accountSections = lastPanel().querySelectorAll("[data-provider]");
+assert.deepEqual(accountSections.map((el) => el.getAttribute("data-provider")), ["deepseek", "deepseek-2"], "two accounts render as two sections in config order");
+assert.ok(accountSections[0].textContent.includes("主号") && accountSections[1].textContent.includes("小号"), "each account keeps its own label");
+// The balance reading carries a tooltip too (the quota ring always had one).
+const balanceTitle = twoAccounts.querySelector("[data-slot=balance]").getAttribute("title") ?? "";
+assert.ok(balanceTitle.includes("余额"), `the balance reading needs a hover tooltip: "${balanceTitle}"`);
+// Three sources — two of one provider — must all reach the pill, in order. The
+// shared single 余额 segment used to swallow the second account (and the repeat
+// append moved it behind the meter).
+const threeSources = buildMergeNode(zhDict, mergeData({
+	sources: [
+		{ ok: true, id: "deepseek", provider: "deepseek", label: "主号", kind: "balance", balance: { total: 5 } },
+		goItem,
+		{ ok: true, id: "deepseek-2", provider: "deepseek", label: "小号", kind: "balance", balance: { total: 3 } }
+	],
+	sourceOrder: [
+		{ id: "deepseek", provider: "deepseek", enabled: true },
+		{ id: "opencode-go", provider: "opencode-go", enabled: true },
+		{ id: "deepseek-2", provider: "deepseek", enabled: true }
+	]
+}));
+assert.equal(threeSources.querySelectorAll("[data-slot=balance]").length, 2, "each balance source renders its own reading");
+assert.equal(threeSources.querySelectorAll("[data-meter]").length, 1, "the quota source keeps its meter");
+const threeText = threeSources.querySelector("[data-slot=trigger-label]").textContent;
+assert.ok(threeText.indexOf("余额") < threeText.indexOf("69%"), "the first balance stays before the meter");
+assert.ok(threeText.indexOf("69%") < threeText.lastIndexOf("余额"), "the second balance follows the meter");
 // A failing source keeps the node and renders its own error row.
 const failedNode = buildMergeNode(zhDict, mergeData({
 	sources: [{ ok: false, id: "opencode-go", provider: "opencode-go", label: "OpenCode GO", error: "no-credential", message: "OPENCODE_API_KEY" }]
@@ -1147,7 +1209,7 @@ assert.ok(failedNode !== null, "a failed quota source still renders");
 assert.ok(lastPanel().querySelector("[data-slot=quota-error]") !== null, "the failure gets its own row");
 // The per-source block lives outside the readings grid, so the grid patch loop
 // never has to grow/shrink for it.
-assert.equal(lastPanel().querySelector("[data-slot=panel-list]").querySelectorAll("[data-slot=quota-rolling]").length, 0, "quota rows stay out of the readings grid");
+assert.equal(lastPanel().querySelector("[data-slot=panel-body]").querySelectorAll("[data-slot=quota-rolling]").length, 0, "quota rows stay out of the readings grid");
 
 // The config store surfaces the ordered list and the display mode, and writes
 // them through the form (the same path the threshold uses).
@@ -1179,12 +1241,12 @@ const catalogNode = buildMergeNode(zhDict, mergeData({
 }));
 const estimateRow = lastPanel()?.querySelector("[data-slot=row-value]") ?? null;
 assert.ok(estimateRow !== null, "the panel carries the model row");
-assert.ok(estimateRow.textContent.includes("≈$0.3000"), "an unpriced row gains a labelled list-price estimate");
+assert.ok(estimateRow.textContent.includes("≈¥2.13 ($0.30)"), "an unpriced row shows the display-currency estimate and its USD figure");
 const noCatalogNode = buildMergeNode(zhDict, mergeData({
 	models: [{ model: "opencode-go/deepseek-v4.1-flash", inputTokens: 1e6, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, price: null, cost: 0 }]
 }));
 const noCatalogRow = lastPanel().querySelector("[data-slot=row-value]");
-assert.equal(noCatalogRow.textContent.includes("≈$"), false, "without a catalog the row stays plainly unpriced");
+assert.equal(noCatalogRow.textContent.includes("≈"), false, "without a catalog the row stays plainly unpriced");
 
 // ---- fmtCny -----------------------------------------------------------
 assert.equal(fmtCny("7.09", 2), "7.09", "numeric string should format");

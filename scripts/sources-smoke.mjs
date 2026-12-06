@@ -111,6 +111,12 @@ assert.deepEqual(composed.map((source) => source.threshold), [80, 80], "the perc
 const pinned = normalizeSources([{ provider: "opencode-go", display: "cost", window: "weekly" }]);
 assert.deepEqual([pinned[0].display, pinned[0].window], ["cost", "weekly"], "display/window round-trip");
 assert.equal(normalizeSources([{ provider: "opencode-go", threshold: 150 }])[0].threshold, 100, "the threshold clamps to 100");
+// The plain Bearer balance providers are recognized with their own defaults.
+for (const provider of ["siliconflow", "moonshot", "openrouter"]) {
+	const [entry] = normalizeSources([{ provider }]);
+	assert.equal(entry.provider, provider, `${provider} is a known provider`);
+	assert.ok(entry.label.length > 0, `${provider} gets a display label`);
+}
 assert.deepEqual(normalizeSources([]), [], "an explicitly empty list stays empty");
 // Live volatile cells unwrap.
 assert.deepEqual(unwrapCell({ get: () => [1, 2] }), [1, 2], "a live cell unwraps");
@@ -162,6 +168,41 @@ assert.equal(goReading.currency, "USD", "quota sources are dollar-denominated");
 assert.equal(goReading.windows.rolling.usedUsd, 6.24, "the reading carries the derived dollars");
 assert.deepEqual([goReading.display, goReading.window], ["percent", "worst"], "the reading carries the source's display choice");
 assert.equal(goReading.threshold, 80, "the reading carries the warning threshold");
+
+// ---- the plain Bearer balance providers -------------------------------
+const bearerCtx = {
+	logger: fakeCtx.logger,
+	get: (key) => (key === "settings" ? { describe: () => [] } : key === "credentials" ? { resolve: async (ref) => ({ value: `key-${ref}` }) } : void 0)
+};
+const [siliconflow] = normalizeSources([{ provider: "siliconflow" }]);
+const siliconflowReading = await readSource(bearerCtx, siliconflow, {
+	fetchImpl: async () => jsonResponse(200, { data: { totalBalance: "12.34", chargeBalance: "10.00", balance: "2.34" } })
+});
+assert.deepEqual(
+	[siliconflowReading.balance.currency, siliconflowReading.balance.total, siliconflowReading.balance.toppedUp],
+	["CNY", 12.34, 10],
+	"SiliconFlow's data.totalBalance is the balance"
+);
+const [moonshot] = normalizeSources([{ provider: "moonshot" }]);
+const moonshotReading = await readSource(bearerCtx, moonshot, {
+	fetchImpl: async () => jsonResponse(200, { data: { available_balance: 7.5, cash_balance: 5, voucher_balance: 2.5 } })
+});
+assert.deepEqual([moonshotReading.balance.total, moonshotReading.balance.granted], [7.5, 2.5], "Kimi's available/voucher balances map");
+const [openrouter] = normalizeSources([{ provider: "openrouter" }]);
+const openrouterReading = await readSource(bearerCtx, openrouter, {
+	fetchImpl: async () => jsonResponse(200, { data: { total_credits: 20, total_usage: 7.25 } })
+});
+assert.deepEqual([openrouterReading.balance.currency, openrouterReading.balance.total], ["USD", 12.75], "OpenRouter's remaining credits are total - usage");
+await assert.rejects(
+	() => readSource(bearerCtx, siliconflow, { fetchImpl: async () => jsonResponse(200, { data: {} }) }),
+	(error) => error.providerStatus === "invalid-response",
+	"a payload without a balance is an invalid response, not zero"
+);
+await assert.rejects(
+	() => readSource(bearerCtx, openrouter, { fetchImpl: async () => jsonResponse(401, {}) }),
+	(error) => error.providerStatus === "unauthorized",
+	"401 maps to unauthorized"
+);
 // A transport failure keeps its provider status.
 await assert.rejects(
 	() => queryOpencodeGoUsage({ baseURL: "https://x", apiKey: "k", fetchImpl: async () => jsonResponse(401, {}) }),
