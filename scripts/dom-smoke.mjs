@@ -702,7 +702,7 @@ console.warn = restoreWarn;
 assert.deepEqual(contained, [], "the list patch must never fall back to a contained failure");
 assert.deepEqual(rowLabels(refreshPanel).slice(0, 2), ["deepseek-v4-flash", "deepseek-v4-pro"], "the model rows must replace the empty-state row");
 assert.deepEqual(rowLabels(refreshPanel).slice(-2), ["充值余额", "赠送余额"], "the breakdown rows must survive the growth");
-assert.ok(panelList.children.length >= 2, "the grown body must carry the provider grid and the actions row");
+assert.ok(panelList.children.length >= 1, "the grown body must carry the provider grid");
 assert.equal(rowValues(refreshPanel).length, 4, "the grown list must expose four value cells");
 refreshLive.dispose();
 assert.equal(refreshPanel.parentElement, null, "teardown must still remove the panel after in-place growth");
@@ -1160,6 +1160,9 @@ let settingsClicks = 0;
 const shortcutNode = buildMergeNode(zhDict, mergeData({ sources: [goItem], onOpenSettings: () => { settingsClicks += 1; } }));
 lastPanel().querySelector("[data-slot=panel-settings]").dispatchEvent(new EventStub("click"));
 assert.equal(settingsClicks, 1, "the panel's Settings button invokes the callback");
+// It sits UNDER the 更新于/⟳ row, not at the end of the readings.
+const footEl = lastPanel().querySelector("[data-slot=panel-foot]");
+assert.ok(footEl !== null && footEl.querySelector("[data-slot=panel-settings]") !== null, "the Settings shortcut belongs under the update row");
 // A failing source keeps the node and renders its own error row.
 const failedNode = buildMergeNode(zhDict, mergeData({
 	sources: [{ ok: false, id: "opencode-go", provider: "opencode-go", label: "OpenCode GO", error: "no-credential", message: "OPENCODE_API_KEY" }]
