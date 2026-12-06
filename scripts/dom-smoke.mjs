@@ -1163,6 +1163,24 @@ assert.equal(settingsClicks, 1, "the panel's Settings button invokes the callbac
 // It sits UNDER the 更新于/⟳ row, not at the end of the readings.
 const footEl = lastPanel().querySelector("[data-slot=panel-foot]");
 assert.ok(footEl !== null && footEl.querySelector("[data-slot=panel-settings]") !== null, "the Settings shortcut belongs under the update row");
+// Two accounts of one provider are two sections in the configured order, each
+// with its own label — they must not collapse into one.
+const twoAccounts = buildMergeNode(zhDict, mergeData({
+	sources: [
+		{ ok: true, id: "deepseek", provider: "deepseek", label: "主号", kind: "balance", balance: { total: 5 } },
+		{ ok: true, id: "deepseek-2", provider: "deepseek", label: "小号", kind: "balance", balance: { total: 3 } }
+	],
+	sourceOrder: [
+		{ id: "deepseek", provider: "deepseek", enabled: true },
+		{ id: "deepseek-2", provider: "deepseek", enabled: true }
+	]
+}));
+const accountSections = lastPanel().querySelectorAll("[data-provider]");
+assert.deepEqual(accountSections.map((el) => el.getAttribute("data-provider")), ["deepseek", "deepseek-2"], "two accounts render as two sections in config order");
+assert.ok(accountSections[0].textContent.includes("主号") && accountSections[1].textContent.includes("小号"), "each account keeps its own label");
+// The balance reading carries a tooltip too (the quota ring always had one).
+const balanceTitle = twoAccounts.querySelector("[data-slot=balance]").getAttribute("title") ?? "";
+assert.ok(balanceTitle.includes("余额"), `the balance reading needs a hover tooltip: "${balanceTitle}"`);
 // A failing source keeps the node and renders its own error row.
 const failedNode = buildMergeNode(zhDict, mergeData({
 	sources: [{ ok: false, id: "opencode-go", provider: "opencode-go", label: "OpenCode GO", error: "no-credential", message: "OPENCODE_API_KEY" }]
