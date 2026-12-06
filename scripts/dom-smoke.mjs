@@ -1181,6 +1181,26 @@ assert.ok(accountSections[0].textContent.includes("主号") && accountSections[1
 // The balance reading carries a tooltip too (the quota ring always had one).
 const balanceTitle = twoAccounts.querySelector("[data-slot=balance]").getAttribute("title") ?? "";
 assert.ok(balanceTitle.includes("余额"), `the balance reading needs a hover tooltip: "${balanceTitle}"`);
+// Three sources — two of one provider — must all reach the pill, in order. The
+// shared single 余额 segment used to swallow the second account (and the repeat
+// append moved it behind the meter).
+const threeSources = buildMergeNode(zhDict, mergeData({
+	sources: [
+		{ ok: true, id: "deepseek", provider: "deepseek", label: "主号", kind: "balance", balance: { total: 5 } },
+		goItem,
+		{ ok: true, id: "deepseek-2", provider: "deepseek", label: "小号", kind: "balance", balance: { total: 3 } }
+	],
+	sourceOrder: [
+		{ id: "deepseek", provider: "deepseek", enabled: true },
+		{ id: "opencode-go", provider: "opencode-go", enabled: true },
+		{ id: "deepseek-2", provider: "deepseek", enabled: true }
+	]
+}));
+assert.equal(threeSources.querySelectorAll("[data-slot=balance]").length, 2, "each balance source renders its own reading");
+assert.equal(threeSources.querySelectorAll("[data-meter]").length, 1, "the quota source keeps its meter");
+const threeText = threeSources.querySelector("[data-slot=trigger-label]").textContent;
+assert.ok(threeText.indexOf("余额") < threeText.indexOf("69%"), "the first balance stays before the meter");
+assert.ok(threeText.indexOf("69%") < threeText.lastIndexOf("余额"), "the second balance follows the meter");
 // A failing source keeps the node and renders its own error row.
 const failedNode = buildMergeNode(zhDict, mergeData({
 	sources: [{ ok: false, id: "opencode-go", provider: "opencode-go", label: "OpenCode GO", error: "no-credential", message: "OPENCODE_API_KEY" }]
