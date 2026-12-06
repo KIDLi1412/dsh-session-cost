@@ -254,16 +254,17 @@ const factory = descriptor.factory;
 const exportsObj = factory(requireStub);
 
 const { findStatsRow, startStatsRowObserver, buildMergeNode, createConfigStore, fmtCny } = exportsObj;
-const zhDict = (key) => ({
+const zhDict = (key, vars) => { const text = ({
 	"cost": "费用", "balance": "余额", "费用": "费用", "余额": "余额", "刷新": "刷新", "刷新中…": "刷新中…",
 	"已更新 {time}": "已更新 {time}", "暂不可用": "暂不可用", "未配置 {ref}": "未配置 {ref}",
 	"currencySymbol": "¥", "tooltipCost": "本会话费用估算", "tooltipBalance": "账户余额",
 	"tooltipInput": "输入", "tooltipOutput": "输出", "tooltipTokens": "tokens",
 	"tooltipPeak": "peak", "tooltipOffpeak": "offpeak", "tooltipLegacy": "legacy",
 	"tooltipToppedUp": "充值余额", "tooltipGranted": "赠送余额", "tooltipUpdated": "更新于 {time}",
+	"quotaResets": "重置于 {time}", "quotaRolling": "5 小时", "quotaWeekly": "本周", "quotaMonthly": "本月",
 	"tooltipPricingNote": "note", "tooltipNoModels": "暂无 token 用量", "unpriced": "未计价",
 	"settingsThreshold": "低余额阈值", "settingsThresholdUnit": "元", "settingsThresholdHint": "低于该值显示为红色"
-}[key] ?? key);
+}[key] ?? key); return vars === void 0 ? text : text.replace(/\{(\w+)\}/g, (m, k) => vars[k] ?? m); };
 
 // ---- findStatsRow -----------------------------------------------------
 // The hidden dock anchor every case below shares (a sibling dock entry).
@@ -1094,6 +1095,20 @@ const calmNode = buildMergeNode(zhDict, mergeData({ sources: [{ ...goItem, thres
 assert.equal(calmNode.querySelector("[data-meter]").getAttribute("data-warn"), null, "a reading under its threshold stays neutral");
 const offNode = buildMergeNode(zhDict, mergeData({ sources: [{ ...goItem, threshold: 0 }] }));
 assert.equal(offNode.querySelector("[data-meter]").getAttribute("data-warn"), null, "threshold 0 disables the warning");
+// Reset times: the 5-hour window is time-only, the weekly/monthly ones carry a
+// date — a bare clock time is ambiguous once the reset is not today.
+const datedNode = buildMergeNode(zhDict, mergeData({
+	sources: [{
+		...goItem,
+		windows: {
+			rolling: { status: "ok", percent: 4, usedUsd: 0.48, remainingUsd: 11.52, limitUsd: 12, resetsAt: new Date(2026, 11, 6, 17, 41).toISOString() },
+			weekly: { status: "ok", percent: 8, usedUsd: 2.4, remainingUsd: 27.6, limitUsd: 30, resetsAt: new Date(2026, 11, 8, 8, 0).toISOString() }
+		}
+	}]
+}));
+const datedPanel = lastPanel();
+assert.equal(/\d{2}\/\d{2}/.test(datedPanel.querySelector("[data-slot=quota-rolling]").textContent), false, "the 5-hour reset stays time-only");
+assert.ok(/\d{2}\/\d{2}/.test(datedPanel.querySelector("[data-slot=quota-weekly]").textContent), "the weekly reset carries its date");
 // Ordering: the configured list re-sorts the payload without waiting for the
 // next /sources refetch.
 const second = { ...goItem, id: "go-2", label: "GO 2", windows: { rolling: { ...goItem.windows.rolling, percent: 5 } } };
