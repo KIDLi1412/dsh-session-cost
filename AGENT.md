@@ -78,6 +78,7 @@ DSH（DeepSeek Harness）web 插件：把「本会话费用估算 + DeepSeek 账
   - **设置页**：注册 `settings.section`（`id: "session-cost"`、`order: 100`、`label` 用 `() => t("settingsNav")` thunk、`locale: NS`），shell 自己给 padding 与滚动，组件只渲染内容；`data-*`/class 用 `sco_` 前缀
   - **打开设置页**：DSH **没有**公开的 `openSettings(sectionId)` 给普通插件（只有 `settings.notice`/`settings.launcher`/onboarding 的 owner props，前两者是已占用的单槽）。`openSettingsSection()` 是对 `slots.entries("sidebar.settings")` 的 store 句柄做 best-effort `actions.openSection`，**必须 try/catch 并返回布尔**，失败时面板渲染同款浮层（`sco_overlay`）
   - **百分比样式**：抄自带 `ContextMeter`——14px viewBox、`r=5.5`、`stroke-width:2`、`dasharray = [C·pct/100, C]`、`rotate(-90 7 7)`，track `--dsw-alias-border-l3`、fill `--dsw-alias-label-tertiary`；没有近满变色
+  - **设置页布局**：`settings.section` 组件内分两个标签（`tab === "sources"` / `"prices"`，本地 state，不用宿主 API）；价格表按 provider 分组，DeepSeek 走 `/api/session-cost/pricing`（人民币），GO 走 `/catalog`（美元），分别写 `pricing` 与 `catalogPricing`，**两套单位不能混**
   - **更多余额源**：`sources.js` 的 `SOURCE_PROVIDERS` 支持 `balancePath` + `parseBalance` 的通用 Bearer 读取（`queryHttpBalance`），已接 siliconflow / moonshot / openrouter；新增来源只需在注册表加一条定义 + 客户端 `SOURCE_CATALOG` 一条，字段以官方文档为准，别猜
   - **每源显示**：`balanceSources[].display`（percent|cost）与 `[].window`（worst|rolling|weekly|monthly）决定 pill 上该来源的读数；面板窗口明细仍列全部三个
   - **阈值与排序**：低余额阈值（全局 `lowBalanceThreshold`）只在设置页的 DeepSeek 卡片里编辑，明细面板不再放输入框；GO 的 `threshold`（0–100，默认 80，0 关闭）达标时给 meter/figure 打 `data-warn`。设置页用乐观 draft + 200ms 防抖写 `balanceSources`，`merge` 侧按 `input.sourceOrder`（来自 configStore 快照）重排 `/sources` 的项——**不要**再依赖 payload 顺序，否则改排序要等 5 分钟刷新
