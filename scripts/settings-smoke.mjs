@@ -170,8 +170,9 @@ assert.deepEqual(routes.map((route) => [route.kind, route.path]), [
 	["exact", "/api/session-cost/sources"],
 	["exact", "/api/session-cost/catalog"],
 	["exact", "/api/session-cost/fx"],
+	["exact", "/api/session-cost/pricing"],
 	["exact", "/api/session-cost/balance"]
-], "the body must register exactly the five exact routes");
+], "the body must register exactly the six exact routes");
 assert.equal(typeof routes[0].handler, "function", "each route must own a handler");
 assert.deepEqual(settingsCalls, [], "a host without a legacy document must not touch the settings service");
 
@@ -200,6 +201,7 @@ assert.deepEqual(stockRoutes.map((route) => [route.kind, route.path]), [
 	["exact", "/api/session-cost/sources"],
 	["exact", "/api/session-cost/catalog"],
 	["exact", "/api/session-cost/fx"],
+	["exact", "/api/session-cost/pricing"],
 	["exact", "/api/session-cost/balance"]
 ], "a context without an injected `root` must still register every route");
 
