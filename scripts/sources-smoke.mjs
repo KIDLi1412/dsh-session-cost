@@ -107,8 +107,10 @@ assert.equal(composed[0].label, "GO 主号", "a custom label is kept");
 assert.deepEqual(composed[0].windowLimits, { rolling: 20, weekly: 30, monthly: 60 }, "partial limits are filled");
 assert.equal(composed[1].apiKeyEnv, "MY_DS_KEY", "a credential override is kept");
 assert.deepEqual(composed.map((source) => [source.display, source.window]), [["percent", "worst"], ["percent", "worst"]], "display/window default per source");
+assert.deepEqual(composed.map((source) => source.threshold), [80, 80], "the percentage threshold defaults to 80");
 const pinned = normalizeSources([{ provider: "opencode-go", display: "cost", window: "weekly" }]);
 assert.deepEqual([pinned[0].display, pinned[0].window], ["cost", "weekly"], "display/window round-trip");
+assert.equal(normalizeSources([{ provider: "opencode-go", threshold: 150 }])[0].threshold, 100, "the threshold clamps to 100");
 assert.deepEqual(normalizeSources([]), [], "an explicitly empty list stays empty");
 // Live volatile cells unwrap.
 assert.deepEqual(unwrapCell({ get: () => [1, 2] }), [1, 2], "a live cell unwraps");
@@ -159,6 +161,7 @@ assert.equal(goReading.kind, "quota", "a quota source reports kind=quota");
 assert.equal(goReading.currency, "USD", "quota sources are dollar-denominated");
 assert.equal(goReading.windows.rolling.usedUsd, 6.24, "the reading carries the derived dollars");
 assert.deepEqual([goReading.display, goReading.window], ["percent", "worst"], "the reading carries the source's display choice");
+assert.equal(goReading.threshold, 80, "the reading carries the warning threshold");
 // A transport failure keeps its provider status.
 await assert.rejects(
 	() => queryOpencodeGoUsage({ baseURL: "https://x", apiKey: "k", fetchImpl: async () => jsonResponse(401, {}) }),

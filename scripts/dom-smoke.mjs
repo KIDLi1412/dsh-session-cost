@@ -705,71 +705,18 @@ assert.equal(rowValues(refreshPanel).length, 4, "the grown list must expose four
 refreshLive.dispose();
 assert.equal(refreshPanel.parentElement, null, "teardown must still remove the panel after in-place growth");
 
-// ---- the low-balance threshold lives in the panel ----------------------
-// It used to be a card in 设置 → 插件 → 插件配置; it is now a line of its own in
-// the panel, directly UNDER the 更新于/⟳ row (`低余额阈值 [10] 元`), so the
-// reading grid stays numbers only and the place that SHOWS the color owns the
-// number. The row sits outside `panel-list` and carries no patched slot, which
-// is what keeps the in-place update from writing over a half-typed value.
-const thresholdCommits = [];
-let thresholdState = mergeData({
-	open: true,
-	lowBalanceThreshold: 10,
-	onThreshold: (value) => thresholdCommits.push(value)
-});
-const thresholdLive = startStatsRowObserver(liveAnchor, () => buildMergeNode(zhDict, thresholdState));
-const thresholdPanel = body.querySelectorAll("[data-slot=panel]").at(-1);
-const thresholdInput = thresholdPanel.querySelector("[data-slot=threshold-input]");
-assert.ok(thresholdInput !== null, "the panel must carry the threshold field");
-assert.equal(thresholdInput.value, "10", "the field must start at the stored threshold");
-assert.equal(thresholdInput.getAttribute("aria-label"), "低余额阈值", "the field needs a label for screen readers");
-assert.equal(thresholdInput.getAttribute("data-slot"), "threshold-input", "the input is its own slot");
-const settingRow = thresholdPanel.querySelector("[data-slot=panel-setting]");
-assert.ok(settingRow !== null, "the field needs a row of its own");
-assert.equal(settingRow.parentElement, thresholdPanel, "the setting row is a direct child of the panel");
-assert.equal(settingRow.querySelector("[data-slot=panel-list]"), null, "the setting row must not be inside the reading grid");
-assert.equal(thresholdPanel.querySelector("[data-slot=panel-list]").contains(settingRow), false, "the reading grid must stay numbers only");
-assert.ok(settingRow.textContent.includes("低余额阈值"), "the row must carry its label");
-assert.ok(settingRow.textContent.includes("元"), "the row must carry the unit");
-// Order: everything in the panel, in document order — the setting row has to
-// come after the 更新于/⟳ line and before the pricing note.
-const panelOrder = thresholdPanel.querySelectorAll("[data-slot]").map((el) => el.getAttribute("data-slot"));
-assert.ok(panelOrder.indexOf("refresh") < panelOrder.indexOf("panel-setting"), "the setting must sit under the refresh row");
-assert.ok(panelOrder.indexOf("panel-updated") < panelOrder.indexOf("panel-setting"), "the setting must sit under the update time");
-assert.equal(panelOrder.at(-1), "panel-note", "the pricing note stays the last line");
-assert.ok(panelOrder.indexOf("panel-setting") < panelOrder.indexOf("panel-note"), "the setting sits above the note");
-
-// Committing a value: sanitized, echoed back, handed to the owner — and the
-// handler is read at EVENT time, so a new session's callback is the one used.
-thresholdCommits.length = 0;
-thresholdInput.value = "25";
-thresholdInput.dispatchEvent(new EventStub("change"));
-assert.deepEqual(thresholdCommits, [25], "a valid value must be committed as a number");
-assert.equal(thresholdInput.value, "25", "the field must keep the committed value");
-const enter = new EventStub("keydown");
-enter.key = "Enter";
-thresholdInput.value = "30";
-thresholdInput.dispatchEvent(enter);
-assert.deepEqual(thresholdCommits, [25, 30], "Enter must commit without blurring");
-thresholdInput.value = "-3";
-thresholdInput.dispatchEvent(new EventStub("change"));
-assert.deepEqual(thresholdCommits, [25, 30], "a negative value must not be committed");
-assert.equal(thresholdInput.value, "10", "a rejected value must snap back to the stored threshold");
-thresholdInput.value = "  ";
-thresholdInput.dispatchEvent(new EventStub("change"));
-assert.deepEqual(thresholdCommits, [25, 30], "an emptied field must not commit");
-assert.equal(thresholdInput.value, "10", "an emptied field must restore the stored threshold");
-
-// A 30 s data refresh must NOT eat what is being typed: the threshold cell is a
-// container of slots, so `patchText` skips it (this is the regression guard for
-// the day someone "simplifies" the list patch into a text write).
-thresholdInput.value = "42";
-thresholdState = mergeData({ open: true, lowBalanceThreshold: 10, totalValue: 3.5 });
-thresholdLive.sync();
-assert.equal(thresholdInput.value, "42", "a data refresh must not overwrite a half-typed threshold");
-assert.equal(body.querySelectorAll("[data-slot=panel]").at(-1), thresholdPanel, "the panel element must survive it");
-thresholdLive.dispose();
-assert.equal(thresholdPanel.parentElement, null, "teardown must remove the panel with the field");
+// ---- the threshold moved to Settings ------------------------------------
+// The low-balance threshold used to be a line inside this panel. It is now
+// edited in the Settings section's DeepSeek card (the settings component writes
+// `lowBalanceThreshold` through the same config form), so the panel is a pure
+// reading surface and no field can ever sit half-typed under a 30 s refresh.
+const movedPanelState = mergeData({ open: true, lowBalanceThreshold: 10 });
+const movedLive = startStatsRowObserver(liveAnchor, () => buildMergeNode(zhDict, movedPanelState));
+const movedPanel = body.querySelectorAll("[data-slot=panel]").at(-1);
+assert.equal(movedPanel.querySelector("[data-slot=threshold-input]"), null, "the panel must not carry the threshold field any more");
+assert.equal(movedPanel.querySelector("[data-slot=panel-setting]"), null, "the setting row moved to Settings with the field");
+assert.equal(movedPanel.querySelectorAll("[data-slot]").at(-1).getAttribute("data-slot"), "panel-note", "the pricing note stays the last line");
+movedLive.dispose();
 
 // The DATA, not just the bar, can arrive late: on a freshly started host the
 // first summary/balance responses are still in flight while the component
@@ -1137,6 +1084,23 @@ const weeklyNode = buildMergeNode(zhDict, mergeData({ sources: [{ ...goItem, win
 assert.equal(weeklyNode.querySelector("[data-slot=meter-text]").textContent, "20%", "a pinned window drives the figure");
 const monthlyNode = buildMergeNode(zhDict, mergeData({ sources: [{ ...goItem, window: "monthly", display: "cost" }] }));
 assert.equal(monthlyNode.querySelector("[data-slot=meter-text]").textContent, "$36.60", "a pinned window drives the amount too");
+// Percentage threshold: a reading at/over it turns the ring red; below it stays
+// in the neutral tone. 0 disables the warning entirely.
+const warnNode = buildMergeNode(zhDict, mergeData({ sources: [{ ...goItem, threshold: 60 }] }));
+assert.equal(warnNode.querySelector("[data-meter]").getAttribute("data-warn"), "true", "a reading past its threshold warns");
+const calmNode = buildMergeNode(zhDict, mergeData({ sources: [{ ...goItem, threshold: 80 }] }));
+assert.equal(calmNode.querySelector("[data-meter]").getAttribute("data-warn"), null, "a reading under its threshold stays neutral");
+const offNode = buildMergeNode(zhDict, mergeData({ sources: [{ ...goItem, threshold: 0 }] }));
+assert.equal(offNode.querySelector("[data-meter]").getAttribute("data-warn"), null, "threshold 0 disables the warning");
+// Ordering: the configured list re-sorts the payload without waiting for the
+// next /sources refetch.
+const second = { ...goItem, id: "go-2", label: "GO 2", windows: { rolling: { ...goItem.windows.rolling, percent: 5 } } };
+const orderedNode = buildMergeNode(zhDict, mergeData({
+	sources: [goItem, second],
+	sourceOrder: [{ id: "go-2", enabled: true }, { id: "opencode-go", enabled: true }]
+}));
+const orderedMeters = orderedNode.querySelectorAll("[data-meter]");
+assert.equal(orderedMeters[0].getAttribute("data-meter"), "go-2", "the configured order wins over payload order");
 // The Settings shortcut hands control back to the component.
 let settingsClicks = 0;
 const shortcutNode = buildMergeNode(zhDict, mergeData({ sources: [goItem], onOpenSettings: () => { settingsClicks += 1; } }));
@@ -1171,7 +1135,7 @@ const sourceSnap = sourceStore.getSnapshot();
 assert.deepEqual(sourceSnap.balanceSources.map((source) => [source.provider, source.enabled]), [["opencode-go", false], ["deepseek", true]], "the source list keeps order and enabled flags");
 assert.deepEqual(sourceSnap.balanceSources[0].windowLimits, { rolling: 12, weekly: 30, monthly: 60 }, "display caps are filled");
 await sourceStore.set({ balanceSources: [{ provider: "deepseek", display: "cost", window: "weekly" }] });
-assert.deepEqual(sourceWrites, [["balanceSources", [{ id: "deepseek", provider: "deepseek", enabled: true, label: "", apiKeyEnv: "", baseURL: "", display: "cost", window: "weekly", windowLimits: { rolling: 12, weekly: 30, monthly: 60 } }]]], "writes normalize the list and keep the per-source choice");
+assert.deepEqual(sourceWrites, [["balanceSources", [{ id: "deepseek", provider: "deepseek", enabled: true, label: "", apiKeyEnv: "", baseURL: "", display: "cost", window: "weekly", threshold: 80, windowLimits: { rolling: 12, weekly: 30, monthly: 60 } }]]], "writes normalize the list and keep the per-source choice");
 
 // ---- fmtCny -----------------------------------------------------------
 assert.equal(fmtCny("7.09", 2), "7.09", "numeric string should format");
