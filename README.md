@@ -12,11 +12,13 @@ DSH（DeepSeek Harness）Web 插件：把**本次会话的 Token 费用估算**�
 
 ![按供应商分组的明细面板](docs/screenshots/panel.png)
 
-设置页（`设置 → 会话费用`）分两个标签：**来源与余额**（货币、汇率、来源增删排序与各自的字段）和**模型价格**（按供应商分组的人民币/美元单价表，可直接改）。
+设置页（`设置 → 会话费用`）分两个标签。**来源与余额**：费用货币、回退汇率、来源的增删排序与各自的字段（DeepSeek 的低余额阈值、OpenCode GO 的额度显示/窗口/告警阈值/窗口上限）：
 
-![设置页：来源与余额 / 模型价格两个标签](docs/screenshots/settings.png)
+![设置页：来源与余额](docs/screenshots/settings-sources.png)
 
-> 两张图截自 0.4.0；0.4.1 把设置页拆成两个标签、把价格表按供应商分组并把页脚改成两行，布局细节以最新版本为准。
+**模型价格**：按供应商分组的单价表——DeepSeek 是宿主的人民币价目表，OpenCode GO 是网关目录里的**全部模型**（美元/百万 tokens，含 Claude / Gemini / GLM 等），改完立即生效：
+
+![设置页：模型价格（按供应商分组）](docs/screenshots/settings-prices.png)
 
 ## 界面
 
