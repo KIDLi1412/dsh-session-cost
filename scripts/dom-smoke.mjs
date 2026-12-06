@@ -1114,6 +1114,26 @@ assert.equal(goFirstPanel.querySelectorAll("[data-quota-source]")[0].getAttribut
 const dsFirst = buildMergeNode(zhDict, mergeData({ sources: [dsItem, goItem] }));
 const dsSlots = dsFirst.querySelectorAll("[data-slot]").map((el) => el.getAttribute("data-slot"));
 assert.ok(dsSlots.indexOf("balance") < dsSlots.indexOf("meter"), "the default order keeps the balance first");
+
+// Live reorder: the SAME observer, a new sourceOrder — the pill's text order
+// must flip without a page reload (this is the reported bug: the node shape
+// looked equal, so only a child-order update could fix it).
+const reorderHost = new El("div");
+const reorderBar = new El("div");
+reorderBar.setAttribute("data-composer-stats", "");
+reorderHost.appendChild(reorderBar);
+const reorderAnchor = new El("div");
+reorderAnchor.setAttribute("data-session-cost-anchor", "");
+reorderHost.appendChild(reorderAnchor);
+root.appendChild(reorderHost);
+let reorderState = mergeData({ open: true, sources: [dsItem, goItem] });
+const reorderLive = startStatsRowObserver(reorderAnchor, () => buildMergeNode(zhDict, reorderState));
+const labelText = () => reorderBar.querySelector("[data-slot=trigger-label]").textContent;
+assert.ok(labelText().indexOf("余额") < labelText().indexOf("69%"), "the default order reads 余额 before the ring");
+reorderState = mergeData({ open: true, sources: [dsItem, goItem], sourceOrder: [{ id: "opencode-go", enabled: true }, { id: "deepseek", enabled: true }] });
+reorderLive.sync();
+assert.ok(labelText().indexOf("69%") < labelText().indexOf("余额"), "a new sourceOrder moves the ring ahead of 余额 without a reload");
+reorderLive.dispose();
 // The Settings shortcut hands control back to the component.
 let settingsClicks = 0;
 const shortcutNode = buildMergeNode(zhDict, mergeData({ sources: [goItem], onOpenSettings: () => { settingsClicks += 1; } }));
