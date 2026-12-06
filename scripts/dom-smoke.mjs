@@ -702,7 +702,7 @@ console.warn = restoreWarn;
 assert.deepEqual(contained, [], "the list patch must never fall back to a contained failure");
 assert.deepEqual(rowLabels(refreshPanel).slice(0, 2), ["deepseek-v4-flash", "deepseek-v4-pro"], "the model rows must replace the empty-state row");
 assert.deepEqual(rowLabels(refreshPanel).slice(-2), ["充值余额", "赠送余额"], "the breakdown rows must survive the growth");
-assert.ok(panelList.children.length >= 3, "the grown body must carry both provider sections and the actions row");
+assert.ok(panelList.children.length >= 2, "the grown body must carry the provider grid and the actions row");
 assert.equal(rowValues(refreshPanel).length, 4, "the grown list must expose four value cells");
 refreshLive.dispose();
 assert.equal(refreshPanel.parentElement, null, "teardown must still remove the panel after in-place growth");
@@ -1109,6 +1109,10 @@ const datedNode = buildMergeNode(zhDict, mergeData({
 const datedPanel = lastPanel();
 assert.equal(/\d{2}\/\d{2}/.test(datedPanel.querySelector("[data-slot=quota-rolling]").textContent), false, "the 5-hour reset stays time-only");
 assert.ok(/\d{2}\/\d{2}/.test(datedPanel.querySelector("[data-slot=quota-weekly]").textContent), "the weekly reset carries its date");
+// A window row carries BOTH units: the plan's percentage and the derived
+// dollars, so the figure reads the same whichever display the user picked.
+const weeklyText = datedPanel.querySelector("[data-slot=quota-weekly]").textContent;
+assert.ok(weeklyText.includes("8%") && weeklyText.includes("$2.40 / $30"), `a window row must show percent and dollars: "${weeklyText}"`);
 // Ordering: the configured list re-sorts the payload without waiting for the
 // next /sources refetch.
 const second = { ...goItem, id: "go-2", label: "GO 2", windows: { rolling: { ...goItem.windows.rolling, percent: 5 } } };
