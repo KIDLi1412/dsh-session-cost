@@ -1101,6 +1101,19 @@ const orderedNode = buildMergeNode(zhDict, mergeData({
 }));
 const orderedMeters = orderedNode.querySelectorAll("[data-meter]");
 assert.equal(orderedMeters[0].getAttribute("data-meter"), "go-2", "the configured order wins over payload order");
+// The balance is a source too: putting GO first must move its ring ahead of
+// 余额 in the pill and its line ahead of DeepSeek in the panel.
+const goFirst = buildMergeNode(zhDict, mergeData({
+	sources: [dsItem, goItem],
+	sourceOrder: [{ id: "opencode-go", enabled: true }, { id: "deepseek", enabled: true }]
+}));
+const goSlots = goFirst.querySelectorAll("[data-slot]").map((el) => el.getAttribute("data-slot"));
+assert.ok(goSlots.indexOf("meter") < goSlots.indexOf("balance"), "a GO-first config puts the meter before 余额");
+const goFirstPanel = lastPanel();
+assert.equal(goFirstPanel.querySelectorAll("[data-quota-source]")[0].getAttribute("data-quota-source"), "opencode-go", "the panel lists sources in config order");
+const dsFirst = buildMergeNode(zhDict, mergeData({ sources: [dsItem, goItem] }));
+const dsSlots = dsFirst.querySelectorAll("[data-slot]").map((el) => el.getAttribute("data-slot"));
+assert.ok(dsSlots.indexOf("balance") < dsSlots.indexOf("meter"), "the default order keeps the balance first");
 // The Settings shortcut hands control back to the component.
 let settingsClicks = 0;
 const shortcutNode = buildMergeNode(zhDict, mergeData({ sources: [goItem], onOpenSettings: () => { settingsClicks += 1; } }));
