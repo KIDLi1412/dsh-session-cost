@@ -78,7 +78,7 @@ dsh plugin --profile web remove @kidli1412/dsh-session-cost
 
 除 DeepSeek 余额外，插件可以同时看 **OpenCode GO** 的套餐额度，并在设置里自行组合、排序要显示的来源。
 
-- **来源**：内置 `deepseek`（CNY 余额，`GET {baseURL}/user/balance`）与 `opencode-go`（订阅额度，`GET https://opencode.ai/zen/go/v1/usage`）。额度接口用 Bearer 认证，key 取自 `llm-pi-ai` 里 `opencode-go` 那条路由的同一个凭据引用（无需重复配置）；响应是 `usage.{rolling,weekly,monthly}.{status,percent,resetsAt}`，**只给百分比**，美元上限在服务端，插件用可配置的展示上限（默认 $12 / $30 / $60）把百分比折算成金额。
+- **来源**：内置 `deepseek`（CNY 余额，`GET {baseURL}/user/balance`）与 `opencode-go`（订阅额度，`GET https://opencode.ai/zen/go/v1/usage`），以及三家只用 Bearer 鉴权的常见余额接口：`siliconflow`（CNY，`GET /v1/user/info` → `data.totalBalance`）、`moonshot`（CNY，`GET /v1/users/me/balance` → `data.available_balance`）、`openrouter`（USD，`GET /api/v1/credits` → `total_credits - total_usage`，需 Management key）。三家的字段取自各自官方文档，并与生态里已有的余额工具实现一致。额度接口用 Bearer 认证，key 取自 `llm-pi-ai` 里 `opencode-go` 那条路由的同一个凭据引用（无需重复配置）；响应是 `usage.{rolling,weekly,monthly}.{status,percent,resetsAt}`，**只给百分比**，美元上限在服务端，插件用可配置的展示上限（默认 $12 / $30 / $60）把百分比折算成金额。
 - **面板**：按供应商分组——每段先列该供应商的模型行（金额已折算到所选货币），再列它自己的账户余额/充值/赠送（DeepSeek）或 5 小时/本周/本月额度（GO，每行同时给百分比与折算美元）。整个面板共用一套两列网格，标签与数值左右对齐。顶部「费用」是所有供应商的合计，pill 用同一个数。
 - **货币**：设置里可切 `人民币 (¥)` / `美元 ($)`；换算优先用实时汇率（`GET /api/session-cost/fx`，ECB 数据源优先，缓存 6 小时），拉不到时用设置里手填的「回退汇率」。汇率为纯展示用途，不参与任何计费。
 - **接口**：`GET /api/session-cost/sources` 按配置顺序返回所有启用来源，单个来源失败只影响自己（`{ok:false,error,message}`）；`?refresh=1` 让所有来源绕过 2 分钟缓存。`GET /api/session-cost/balance` 保留为 DeepSeek 单源兼容别名。
