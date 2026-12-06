@@ -1098,7 +1098,7 @@ noneLive.dispose();
 // viewBox with r=5.5 (C = 2πr), dasharray [C·pct/100, C], rotated -90°.
 const goItem = {
 	ok: true, id: "opencode-go", provider: "opencode-go", label: "OpenCode GO",
-	kind: "quota", currency: "USD",
+	kind: "quota", currency: "USD", display: "percent", window: "worst",
 	windows: {
 		rolling: { status: "ok", percent: 69, resetsAt: new Date(2026, 8, 23, 12, 34).toISOString(), usedUsd: 8.28, remainingUsd: 3.72, limitUsd: 12 },
 		weekly: { status: "ok", percent: 20, usedUsd: 6, remainingUsd: 24, limitUsd: 30 },
@@ -1110,7 +1110,7 @@ const dsItem = {
 	kind: "balance", currency: "CNY",
 	balance: { isAvailable: true, currency: "CNY", total: 7.09, toppedUp: 7.09, granted: 0 }
 };
-const withQuota = buildMergeNode(zhDict, mergeData({ sources: [dsItem, goItem], goDisplay: "percent" }));
+const withQuota = buildMergeNode(zhDict, mergeData({ sources: [dsItem, goItem] }));
 assert.ok(withQuota !== null, "a quota source keeps the node alive");
 const meter = withQuota.querySelector("[data-meter]");
 assert.ok(meter !== null, "the pill carries a quota meter");
@@ -1127,14 +1127,19 @@ assert.ok(quotaBlock !== null, "the panel carries the per-source block");
 assert.ok(quotaBlock.querySelector("[data-slot=quota-rolling]") !== null, "the rolling window renders");
 assert.ok(quotaBlock.querySelector("[data-slot=quota-weekly]") !== null, "the weekly window renders");
 assert.ok(quotaBlock.querySelector("[data-slot=quota-monthly]") !== null, "the monthly window renders");
-const costNode = buildMergeNode(zhDict, mergeData({ sources: [goItem], goDisplay: "cost" }));
+const costNode = buildMergeNode(zhDict, mergeData({ sources: [{ ...goItem, display: "cost" }] }));
 assert.equal(costNode.querySelector("[data-slot=meter-text]").textContent, "$8.28", "the amount figure derives from the worst window");
 const costPanel = lastPanel();
 assert.ok(costPanel?.querySelector("[data-slot=panel-sources]") !== null, "the cost display keeps the source block");
 assert.notEqual(withQuota.getAttribute("data-shape"), costNode.getAttribute("data-shape"), "the display mode is part of the rebuild shape");
+// A source may pin the window its figure reads (default: the worst one).
+const weeklyNode = buildMergeNode(zhDict, mergeData({ sources: [{ ...goItem, window: "weekly" }] }));
+assert.equal(weeklyNode.querySelector("[data-slot=meter-text]").textContent, "20%", "a pinned window drives the figure");
+const monthlyNode = buildMergeNode(zhDict, mergeData({ sources: [{ ...goItem, window: "monthly", display: "cost" }] }));
+assert.equal(monthlyNode.querySelector("[data-slot=meter-text]").textContent, "$36.60", "a pinned window drives the amount too");
 // The Settings shortcut hands control back to the component.
 let settingsClicks = 0;
-const shortcutNode = buildMergeNode(zhDict, mergeData({ sources: [goItem], goDisplay: "percent", onOpenSettings: () => { settingsClicks += 1; } }));
+const shortcutNode = buildMergeNode(zhDict, mergeData({ sources: [goItem], onOpenSettings: () => { settingsClicks += 1; } }));
 lastPanel().querySelector("[data-slot=panel-settings]").dispatchEvent(new EventStub("click"));
 assert.equal(settingsClicks, 1, "the panel's Settings button invokes the callback");
 // A failing source keeps the node and renders its own error row.
@@ -1155,8 +1160,7 @@ const sourceScope = {
 		status: "ready",
 		value: {
 			lowBalanceThreshold: 5,
-			balanceSources: [{ provider: "opencode-go", enabled: false }, { provider: "deepseek", label: "主号" }],
-			goDisplay: "cost"
+			balanceSources: [{ provider: "opencode-go", enabled: false }, { provider: "deepseek", label: "主号" }]
 		}
 	}),
 	subscribe: () => () => {},
@@ -1166,9 +1170,8 @@ const sourceStore = createConfigStore(sourceScope);
 const sourceSnap = sourceStore.getSnapshot();
 assert.deepEqual(sourceSnap.balanceSources.map((source) => [source.provider, source.enabled]), [["opencode-go", false], ["deepseek", true]], "the source list keeps order and enabled flags");
 assert.deepEqual(sourceSnap.balanceSources[0].windowLimits, { rolling: 12, weekly: 30, monthly: 60 }, "display caps are filled");
-assert.equal(sourceSnap.goDisplay, "cost", "the display mode is read");
-await sourceStore.set({ goDisplay: "weird", balanceSources: [{ provider: "deepseek" }] });
-assert.deepEqual(sourceWrites, [["balanceSources", [{ id: "deepseek", provider: "deepseek", enabled: true, label: "", apiKeyEnv: "", baseURL: "", windowLimits: { rolling: 12, weekly: 30, monthly: 60 } }]], ["goDisplay", "percent"]], "writes normalize the list and clamp the mode");
+await sourceStore.set({ balanceSources: [{ provider: "deepseek", display: "cost", window: "weekly" }] });
+assert.deepEqual(sourceWrites, [["balanceSources", [{ id: "deepseek", provider: "deepseek", enabled: true, label: "", apiKeyEnv: "", baseURL: "", display: "cost", window: "weekly", windowLimits: { rolling: 12, weekly: 30, monthly: 60 } }]]], "writes normalize the list and keep the per-source choice");
 
 // ---- fmtCny -----------------------------------------------------------
 assert.equal(fmtCny("7.09", 2), "7.09", "numeric string should format");

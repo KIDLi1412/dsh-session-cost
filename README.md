@@ -80,9 +80,9 @@ dsh plugin --profile web remove @kidli1412/dsh-session-cost
 
 - **来源**：内置 `deepseek`（CNY 余额，`GET {baseURL}/user/balance`）与 `opencode-go`（订阅额度，`GET https://opencode.ai/zen/go/v1/usage`）。额度接口用 Bearer 认证，key 取自 `llm-pi-ai` 里 `opencode-go` 那条路由的同一个凭据引用（无需重复配置）；响应是 `usage.{rolling,weekly,monthly}.{status,percent,resetsAt}`，**只给百分比**，美元上限在服务端，插件用可配置的展示上限（默认 $12 / $30 / $60）把百分比折算成金额。
 - **接口**：`GET /api/session-cost/sources` 按配置顺序返回所有启用来源，单个来源失败只影响自己（`{ok:false,error,message}`）；`?refresh=1` 让所有来源绕过 2 分钟缓存。`GET /api/session-cost/balance` 保留为 DeepSeek 单源兼容别名。
-- **显示**：默认**百分比 + 圆环**——与自带「上下文已用」同一套画法（14px viewBox、`r=5.5`、`stroke-width:2`、`stroke-dasharray = [C·pct/100, C]`、`rotate(-90 7 7)`），所以两个百分比在同一行里读起来是一家的；设置里可切换成**金额**（`$已用 / $上限`）。多个额度窗口时 pill 取最紧的那个，明细面板列出全部三个窗口与重置时间。
-- **设置**：`设置 → 会话费用` 是独立设置页（`settings.section`）：勾选启用、↑↓ 排序、移除、添加；每个来源可覆盖显示名 / 凭据引用 / 接口地址，GO 来源另有三个窗口上限。面板里也有一个「设置」按钮——宿主要没有公开的"打开设置页"入口，就退回面板内的同款浮层（DSH 目前只把 `openSettings(sectionId)` 交给 `settings.notice`/`settings.launcher` 这两个已被占用的单槽，插件改用 shell store 的 best-effort，失败即兜底）。
-- **配置键**（都在插件 profile 条目的 `config` 下，全部 `.volatile()`，保存即生效）：`balanceSources`（有序数组）、`goDisplay`（`percent` | `cost`）、`pricing`（单价覆盖，见定价表一节）。
+- **显示**：默认**百分比 + 圆环**——与自带「上下文已用」同一套画法（14px viewBox、`r=5.5`、`stroke-width:2`、`stroke-dasharray = [C·pct/100, C]`、`rotate(-90 7 7)`），所以两个百分比在同一行里读起来是一家的。**每条 GO 来源可各自选择**：显示**百分比**还是**金额**（`$已用 / $上限`），以及看哪个窗口（最紧 / 5 小时 / 本周 / 本月）。明细面板始终列出全部三个窗口与重置时间。
+- **设置**：`设置 → 会话费用` 是独立设置页（`settings.section`）：勾选启用、↑↓ 排序、移除、添加；每个来源可覆盖显示名 / 凭据引用 / 接口地址；GO 来源的卡片里另有「额度显示」「显示窗口」两个下拉与三个窗口上限（标签与控件同一行）。面板里也有一个「设置」按钮——宿主要没有公开的"打开设置页"入口，就退回面板内的同款浮层（DSH 目前只把 `openSettings(sectionId)` 交给 `settings.notice`/`settings.launcher` 这两个已被占用的单槽，插件改用 shell store 的 best-effort，失败即兜底）。
+- **配置键**（都在插件 profile 条目的 `config` 下，全部 `.volatile()`，保存即生效）：`balanceSources`（有序数组，每条含 `display` 与 `window`）、`pricing`（单价覆盖，见定价表一节）。
   > **为什么必须声明**：DSH 写设置时会先把配置投影到 `Config` 的 volatile 字段、再整段替换 profile 行，**未声明的键会在下一次保存时被丢掉**。0.4.0 起 `pricing` 也声明为 volatile 的任意 JSON 字段——此前它没被声明，改一次阈值就会把用户写的价目表抹掉。
 
 ## 兼容性 / Compatibility

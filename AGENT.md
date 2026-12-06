@@ -78,6 +78,8 @@ DSH（DeepSeek Harness）web 插件：把「本会话费用估算 + DeepSeek 账
   - **设置页**：注册 `settings.section`（`id: "session-cost"`、`order: 100`、`label` 用 `() => t("settingsNav")` thunk、`locale: NS`），shell 自己给 padding 与滚动，组件只渲染内容；`data-*`/class 用 `sco_` 前缀
   - **打开设置页**：DSH **没有**公开的 `openSettings(sectionId)` 给普通插件（只有 `settings.notice`/`settings.launcher`/onboarding 的 owner props，前两者是已占用的单槽）。`openSettingsSection()` 是对 `slots.entries("sidebar.settings")` 的 store 句柄做 best-effort `actions.openSection`，**必须 try/catch 并返回布尔**，失败时面板渲染同款浮层（`sco_overlay`）
   - **百分比样式**：抄自带 `ContextMeter`——14px viewBox、`r=5.5`、`stroke-width:2`、`dasharray = [C·pct/100, C]`、`rotate(-90 7 7)`，track `--dsw-alias-border-l3`、fill `--dsw-alias-label-tertiary`；没有近满变色
+  - **每源显示**：`balanceSources[].display`（percent|cost）与 `[].window`（worst|rolling|weekly|monthly）决定 pill 上该来源的读数；面板窗口明细仍列全部三个
+  - **标签配色**：pill 里「费用 / 余额」标签用 tertiary、数字用 secondary（与自带 pill 一致），所以 cost/balance 段拆成 label+value 两个子槽，`updateMergeNode` 只 patch 子槽（父槽含子槽时 `patchText` 会跳过）
   - **面板合并**：来源块的形状（来源 id + 各自窗口 + 显示模式）编进 `data-shape`，`sameMergeShape` 比对它决定"原地 patch"还是"重建"；窗口数字本身走 `[data-meter]` / `[data-slot=quota-*]` 原地更新
   - 测试：`scripts/sources-smoke.mjs`（解析/排序/凭据/缓存/路由隔离）+ `scripts/dom-smoke.mjs` 的 meter 与来源块用例；改这些契约必须同步两边
 - client 保持手写 bundle 格式（只 require react 两个模块）与 `data-plugin-css` 通道；组件是 React 组件（返回 JSX 元素，不要返回 DOM 节点）

@@ -71,10 +71,11 @@ assert.deepEqual(resolved.pricing.get(), { "deepseek-v4-flash": { input: 1, outp
 assert.equal(resolved.displayMode, "stats", "legacy displayMode key must be preserved (ignored)");
 assert.equal(periodsOf(resolvePricing(resolved)["deepseek-v4-flash"], LEGACY_PRICING["deepseek-v4-flash"]).offpeak.input, 1, "the preserved pricing table must still override");
 
-// The source list defaults to DeepSeek plus OpenCode GO, in that order, and a
-// quota source starts on the percentage display.
+// The source list defaults to DeepSeek plus OpenCode GO, in that order; each
+// source carries its own display/window choice and starts on the percentage of
+// the most constrained window.
 assert.deepEqual(resolved.balanceSources.get().map((source) => source.provider), ["deepseek", "opencode-go"], "the default source list is ordered");
-assert.equal(resolved.goDisplay.get(), "percent", "quota sources default to the percentage figure");
+assert.deepEqual(resolved.balanceSources.get().map((source) => [source.display, source.window]), [["percent", "worst"], ["percent", "worst"]], "quota sources default to the percentage of the worst window");
 // A hand-written partial entry is accepted: normalization fills the rest.
 const withSources = Config({ balanceSources: [{ provider: "opencode-go", enabled: false }] });
 assert.deepEqual(withSources.balanceSources.get().map((source) => [source.provider, source.enabled]), [["opencode-go", false]], "a partial source entry resolves");
