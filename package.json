@@ -10,6 +10,7 @@
     "./cost": "./lib/cost.js",
     "./balance": "./lib/balance.js",
     "./quota": "./lib/quota.js",
+    "./catalog": "./lib/catalog.js",
     "./sources": "./lib/sources.js",
     "./package.json": "./package.json"
   },
@@ -69,8 +70,8 @@
     }
   },
   "scripts": {
-    "check": "node --check lib/cost.js && node --check lib/balance.js && node --check lib/quota.js && node --check lib/sources.js && node --check lib/index.js && node --check lib/client.js",
-    "test": "node scripts/smoke.mjs && node scripts/dom-smoke.mjs && node scripts/settings-smoke.mjs && node scripts/session-shape-smoke.mjs && node scripts/sources-smoke.mjs",
+    "check": "node --check lib/cost.js && node --check lib/balance.js && node --check lib/quota.js && node --check lib/catalog.js && node --check lib/sources.js && node --check lib/index.js && node --check lib/client.js",
+    "test": "node scripts/smoke.mjs && node scripts/dom-smoke.mjs && node scripts/settings-smoke.mjs && node scripts/session-shape-smoke.mjs && node scripts/sources-smoke.mjs && node scripts/catalog-smoke.mjs",
     "prepublishOnly": "npm run check && npm test"
   },
   "keywords": [

@@ -1170,6 +1170,22 @@ assert.deepEqual(sourceSnap.balanceSources[0].windowLimits, { rolling: 12, weekl
 await sourceStore.set({ balanceSources: [{ provider: "deepseek", display: "cost", window: "weekly" }] });
 assert.deepEqual(sourceWrites, [["balanceSources", [{ id: "deepseek", provider: "deepseek", enabled: true, label: "", apiKeyEnv: "", baseURL: "", display: "cost", window: "weekly", threshold: 80, windowLimits: { rolling: 12, weekly: 30, monthly: 60 } }]]], "writes normalize the list and keep the per-source choice");
 
+// ---- catalog estimate on an unpriced row -------------------------------
+// A subscription-routed model has no CNY rate; with the gateway catalog the row
+// shows a LIST-PRICE equivalent, clearly marked as an estimate.
+const catalogNode = buildMergeNode(zhDict, mergeData({
+	catalog: { "deepseek-v4.1-flash": { input: 0.3, output: 1.2, cacheRead: 0.03, cacheWrite: 0.3 } },
+	models: [{ model: "opencode-go/deepseek-v4.1-flash", inputTokens: 1e6, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, price: null, cost: 0 }]
+}));
+const estimateRow = lastPanel()?.querySelector("[data-slot=row-value]") ?? null;
+assert.ok(estimateRow !== null, "the panel carries the model row");
+assert.ok(estimateRow.textContent.includes("≈$0.3000"), "an unpriced row gains a labelled list-price estimate");
+const noCatalogNode = buildMergeNode(zhDict, mergeData({
+	models: [{ model: "opencode-go/deepseek-v4.1-flash", inputTokens: 1e6, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, price: null, cost: 0 }]
+}));
+const noCatalogRow = lastPanel().querySelector("[data-slot=row-value]");
+assert.equal(noCatalogRow.textContent.includes("≈$"), false, "without a catalog the row stays plainly unpriced");
+
 // ---- fmtCny -----------------------------------------------------------
 assert.equal(fmtCny("7.09", 2), "7.09", "numeric string should format");
 assert.equal(fmtCny(0.45493556, 4), "0.4549");

@@ -85,6 +85,18 @@ dsh plugin --profile web remove @kidli1412/dsh-session-cost
 - **配置键**（都在插件 profile 条目的 `config` 下，全部 `.volatile()`，保存即生效）：`balanceSources`（有序数组，每条含 `display` 与 `window`）、`pricing`（单价覆盖，见定价表一节）。
   > **为什么必须声明**：DSH 写设置时会先把配置投影到 `Config` 的 volatile 字段、再整段替换 profile 行，**未声明的键会在下一次保存时被丢掉**。0.4.0 起 `pricing` 也声明为 volatile 的任意 JSON 字段——此前它没被声明，改一次阈值就会把用户写的价目表抹掉。
 
+## 其他 API 的费用估算（P3）
+
+订阅制路由（OpenCode GO）没有 CNY 单价，会话行会显示「未计价」。0.4.0 起插件会读网关的公开价目表 `GET {gateway}/v1/models`（models.dev 形状，USD / 1M tokens，缓存 10 分钟），只为这些行补一个**明确标注的参考价**：
+
+```
+deepseek-v4.1-flash   输入 1.2M · 输出 30K · 未计价 ≈$0.72
+```
+
+- 新接口 `GET /api/session-cost/catalog`：按启用来源逐个返回 `{ models: { "<id>": { input, output, cacheRead, cacheWrite } } }`，单源失败隔离；`?refresh=1` 绕过缓存。
+- 这是**列单价**，不是你的实际账单（订阅费另计），所以只出现在行内并带 `≈`；CNY 合计不会混入美元。
+- 目录缺失或失败时，行仍显示「未计价」，不影响其它读数。
+
 ## 兼容性 / Compatibility
 
 - **DSH 版本线**：官方 npm 的 `latest` 已移到 **`0.2.2-rc.1`**、`next` 是 `0.2.2-rc.4`（`alpha` 是 `0.2.2-alpha.3`），`0.2.0` / `0.2.1` / `0.2.2` 三条线都支持；manifest 通过 `dsh.compatibility.dshReleases` 把 `0.2.0-rc.2`、`0.2.1-rc.2`、`0.2.1-rc.5`、`0.2.2-rc.4` 声明为 `compatible`（DSH STORE 取 `latest` 及其前两个发行版做窗口，`0.2.2-rc.4` 是当前窗口内的那条精确记录；仅范围声明不会恢复上架）。插件使用的客户端注入（`dsh-api-remotes` / `dsh-client-connection` / `dsh-client-locale` / `dsh-client-ui-conversation` / `dsh-client-ui-settings`）、客户端服务（`slots` / `locale` / `configForms`）与 Host 服务（`webServer` 精确路由、`settings.describe` / `settings.update`、`credentials.resolve`、`session.seq` + `session.eventAt`）在 0.2.0 / 0.2.1 两条线上已在**真实安装**中逐项核对，`0.2.1-rc.5` 上另做过端到端实测（插件路由返回自己的 JSON、`GET /api/session-cost/balance` 返回 200 与真实余额、外站 `Host` 被 403 拒绝、未匹配的 `/api/...` 仍 401）；`0.2.2` 已在本机安装为 **`0.2.2-rc.4`**：用它**安装树内**的 `dsh-app-boot` 跑闸门、并在同一棵安装树里核对契约，全部通过（见 0.3.5）；重启后**端到端实测也通过**——`GET /api/session-cost/summary` 折叠了 2198 条事件并给出逐模型读数、`GET /api/session-cost/balance` 返回 200 与真实余额、外站 `Host` 被 403 拒绝、未匹配的 `/api/...` 仍 401。
