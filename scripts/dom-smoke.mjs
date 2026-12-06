@@ -1200,7 +1200,7 @@ const catalogNode = buildMergeNode(zhDict, mergeData({
 }));
 const estimateRow = lastPanel()?.querySelector("[data-slot=row-value]") ?? null;
 assert.ok(estimateRow !== null, "the panel carries the model row");
-assert.ok(estimateRow.textContent.includes("≈¥2.13"), "an unpriced row gains a labelled list-price estimate in the display currency");
+assert.ok(estimateRow.textContent.includes("≈¥2.13 ($0.30)"), "an unpriced row shows the display-currency estimate and its USD figure");
 const noCatalogNode = buildMergeNode(zhDict, mergeData({
 	models: [{ model: "opencode-go/deepseek-v4.1-flash", inputTokens: 1e6, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, price: null, cost: 0 }]
 }));
