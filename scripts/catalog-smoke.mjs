@@ -31,6 +31,49 @@ const entry = normalizeCatalogModel({
 	}
 });
 assert.deepEqual(entry, { id: "deepseek-v4.1-flash", input: 0.3, output: 1.2, cacheRead: 0.03, cacheWrite: 0.3 }, "models.dev shape normalizes");
+// OpenCode GO's own shape nests cache rates under the token slot they belong
+// to: cost.text.input.cache.read / .write.
+assert.deepEqual(
+	normalizeCatalogModel({
+		id: "deepseek-v4.1-flash",
+		cost: {
+			text: {
+				input: { price: 0.15, cache: { read: 0.003 } },
+				output: { price: 0.6 }
+			},
+			multipliers: [{ factor: 2, when: {} }]
+		}
+	}),
+	{ id: "deepseek-v4.1-flash", input: 0.15, output: 0.6, cacheRead: 0.003, cacheWrite: 0.15 },
+	"GO nested cache.read is read; an absent cache.write falls back to input"
+);
+assert.deepEqual(
+	normalizeCatalogModel({
+		id: "kimi-k3",
+		cost: {
+			text: {
+				input: { price: 3, cache: { read: 0.3, write: 3 } },
+				output: { price: 15 }
+			}
+		}
+	}),
+	{ id: "kimi-k3", input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3 },
+	"GO nested cache.write is read"
+);
+// A context-length override or a time multiplier must NOT replace the base rate.
+assert.deepEqual(
+	normalizeCatalogModel({
+		id: "grok-4.7",
+		cost: {
+			text: {
+				input: { price: 2, cache: { read: 0.5 }, overrides: [{ when: { context: { gt: 200000 } }, price: 4 }] },
+				output: { price: 6 }
+			}
+		}
+	}),
+	{ id: "grok-4.7", input: 2, output: 6, cacheRead: 0.5, cacheWrite: 2 },
+	"overrides are ignored: the base list price is used"
+);
 // A bare number is accepted too, and cache rates fall back to the input rate.
 assert.deepEqual(normalizeCatalogModel({ id: "m", cost: { text: { input: 2, output: 4 } } }), { id: "m", input: 2, output: 4, cacheRead: 2, cacheWrite: 2 }, "missing cache rates fall back to input");
 // Junk is dropped.

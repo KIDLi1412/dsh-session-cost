@@ -106,7 +106,7 @@ dsh plugin --profile web remove @kidli1412/dsh-session-cost
 
 ## 其他 API 的费用估算（P3）
 
-订阅制路由（OpenCode GO）没有 CNY 单价，会话行会显示「未计价」。0.4.0 起插件会读网关的公开价目表 `GET {gateway}/v1/models`（models.dev 形状，USD / 1M tokens，缓存 10 分钟），只为这些行补一个**明确标注的参考价**：
+订阅制路由（OpenCode GO）没有 CNY 单价，会话行会显示「未计价」。0.4.0 起插件会读网关的公开价目表 `GET {gateway}/v1/models`（USD / 1M tokens，缓存 10 分钟；基础单价 `cost.text.input.price` / `cost.text.output.price`，缓存价在 `cost.text.input.cache.read` / `.write`——0.4.3 修正了这个嵌套位置的读取，此前缓存读被错当成输入价），只为这些行补一个**明确标注的参考价**：
 
 ```
 deepseek-v4.1-flash   输入 1.2M · 输出 30K · 未计价 ≈$0.72
@@ -114,6 +114,7 @@ deepseek-v4.1-flash   输入 1.2M · 输出 30K · 未计价 ≈$0.72
 
 - 新接口 `GET /api/session-cost/catalog`：按启用来源逐个返回 `{ models: { "<id>": { input, output, cacheRead, cacheWrite } } }`，单源失败隔离；`?refresh=1` 绕过缓存。
 - 这是**列单价**，不是你的实际账单（订阅费另计），所以只出现在行内并带 `≈`；CNY 合计不会混入美元。
+- 目录里的 `overrides`（按上下文长度的分段价）与 `multipliers`（按时段的倍率）不参与估算，用的始终是基础单价；缺缓存价时回落到输入价（保守上界）。
 - 目录缺失或失败时，行仍显示「未计价」，不影响其它读数。
 
 ## 兼容性 / Compatibility
